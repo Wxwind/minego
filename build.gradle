@@ -1,0 +1,156 @@
+import java.time.Duration
+import java.util.zip.ZipFile
+
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.147'
+    id 'idea'
+}
+
+tasks.named('wrapper', Wrapper).configure {
+    distributionType = Wrapper.DistributionType.BIN
+}
+
+version = mod_version
+group = mod_group_id
+
+sourceSets.main.resources {
+    srcDir('src/generated/resources')
+    exclude("src/generated/**/.cache") // datagen cache files
+}
+
+sourceSets.create('clientTest') {
+    java.srcDir('src/testSupport/java')
+    compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    runtimeClasspath += output + compileClasspath + sourceSets.main.runtimeClasspath
+}
+
+sourceSets.test {
+    java.srcDir('src/testSupport/java')
+    compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    runtimeClasspath += output + compileClasspath + sourceSets.main.runtimeClasspath
+}
+
+base {
+    archivesName = project.name
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+neoForge {
+    version = project.neo_version
+    parchment {
+        mappingsVersion = project.parchment_mappings_version
+        minecraftVersion = project.parchment_minecraft_version
+    }
+    mods {
+        production { sourceSet(sourceSets.main) }
+        smoke {
+            sourceSet(sourceSets.main)
+            sourceSet(sourceSets.clientTest)
+        }
+    }
+    runs {
+        clientTest {
+            client()
+            sourceSet = sourceSets.clientTest
+            loadedMods = [project.neoForge.mods.smoke]
+            gameDirectory = project.file('build/client-test')
+            systemProperty 'uiSmoke', 'true'
+            programArguments.addAll '--width', '1280', '--height', '960'
+        }
+        client {
+            client()
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+        configureEach {
+            if (name != 'clientTest') loadedMods = [project.neoForge.mods.production]
+            systemProperty 'forge.logging.markers', 'REGISTRIES'
+            logLevel = org.slf4j.event.Level.DEBUG
+        }
+    }
+}
+
+configurations {
+    runtimeClasspath.extendsFrom localRuntime
+}
+
+dependencies {
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test', Test).configure {
+    useJUnitPlatform()
+}
+
+var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+    var replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            neo_version            : neo_version,
+            loader_version_range   : loader_version_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from "src/main/templates"
+    into "build/generated/sources/modMetadata"
+}
+
+sourceSets.main.resources.srcDir generateModMetadata
+
+neoForge.ideSyncTask generateModMetadata
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
+}
+
+idea {
+    module {
+        downloadSources = true
+        downloadJavadoc = true
+    }
+}
+
+tasks.named('check') { dependsOn 'clientTestClasses' }
+// A user closing the test window early must not count as a pass.
+def clientPass = layout.buildDirectory.file('client-test/passed.txt')
+tasks.named('runClientTest') {
+    timeout = Duration.ofMinutes(5)
+    doFirst { clientPass.get().asFile.delete() }
+    doLast {
+        if (!clientPass.get().asFile.isFile()) {
+            throw new GradleException('Client closed before all UI checks passed')
+        }
+    }
+}
+
+tasks.named('jar', Jar) {
+    from(['THIRD_PARTY_NOTICES.md', 'LICENSE.txt']) { into 'META-INF' }
+}
+
+def modJar = tasks.named('jar', Jar).flatMap { it.archiveFile }
+tasks.register('verifyModJar') {
+    inputs.file(modJar)
+    doLast {
+        new ZipFile(modJar.get().asFile).withCloseable { zip ->
+            def names = zip.entries().collect { it.name }
+            def forbidden = names.findAll {
+                it.startsWith('top/wxwind/biologydaily/') || it.contains('/testing/') ||
+                    it.contains('ClientTest') || it.endsWith('/DailyJournalTest.class') || it.endsWith('/JournalDriver.class')
+            }
+            if (forbidden) throw new GradleException("Unexpected JAR entries: $forbidden")
+            ['META-INF/neoforge.mods.toml', 'top/wxwind/minego/MineGo.class', 'META-INF/THIRD_PARTY_NOTICES.md',
+             'assets/minego/lang/en_us.json', 'assets/minego/lang/zh_cn.json'].each {
+                if (!names.contains(it)) throw new GradleException("Missing JAR entry: $it")
+            }
+        }
+    }
+}
+tasks.named('check') { dependsOn 'verifyModJar' }
+

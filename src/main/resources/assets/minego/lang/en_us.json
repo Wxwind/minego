@@ -1,0 +1,17 @@
+{
+  "ui.minego.record": "Record shortcut",
+  "ui.minego.recording": "Press a key…",
+  "ui.minego.clear": "Clear search",
+  "ui.minego.state.busy": "Busy",
+  "ui.minego.state.expanded": "Expanded",
+  "ui.minego.state.collapsed": "Collapsed",
+  "ui.minego.state.multiline": "Multiline",
+  "ui.minego.state.invalid": "Invalid entry",
+  "ui.minego.state.step": "Step %s",
+  "ui.minego.state.page": "Current page",
+  "ui.minego.state.location": "Current location",
+  "ui.minego.state.date": "Current date",
+  "ui.minego.state.time": "Current time",
+  "ui.minego.state.item": "Current item",
+  "ui.minego.state.stage": "Current step"
+}
