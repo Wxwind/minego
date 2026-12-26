@@ -303,11 +303,6 @@ public final class Ui {
             Supplier<? extends List<T>> source, Function<T, K> key, Consumer<T> row) {
         return new ForNode<>(source, key, row);
     }
-    /** Opt-in validation for callers which require unique keys before mounting any rows. */
-    public static <T,K> ForNode<T,K> forEachStrict(Supplier<? extends List<T>> source,
-            Function<T,K> key, Consumer<T> row) {
-        return new ForNode<>(source,key,row,true);
-    }
     /** Replace on key change. Reads in the renderer do not become key dependencies. */
     public static <T> DynamicNode<T> dynamicOn(Supplier<T> key, Consumer<T> renderer) {
         return new DynamicNode<>(key, renderer);

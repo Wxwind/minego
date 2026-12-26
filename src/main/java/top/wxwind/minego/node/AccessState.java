@@ -14,7 +14,7 @@ final class AccessState {
 
     boolean invalid() { return invalid || error != null && !error.getString().isBlank(); }
     private static Component state(String key, Object... values) {
-        return Component.translatable("ui.minego.state." + key, values);
+        return Component.translatable("ui.minego_ui.state." + key, values);
     }
     private static void add(MutableComponent result, Component part) {
         if (part == null || part.getString().isBlank()) return;

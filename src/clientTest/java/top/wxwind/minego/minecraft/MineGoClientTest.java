@@ -11,6 +11,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import top.wxwind.minego.widget.ScrollView;
+import top.wxwind.minego.MineGo;
 import top.wxwind.minego.Ui;
 import top.wxwind.minego.UiView;
 import top.wxwind.minego.style.S;
@@ -18,7 +19,7 @@ import top.wxwind.minego.render.PaintContext;
 import top.wxwind.minego.layout.Rect;
 
 /** Isolated client fixture. Only loaded by runClientTest. */
-@EventBusSubscriber(modid = "minego", value = net.neoforged.api.distmarker.Dist.CLIENT)
+@EventBusSubscriber(modid = MineGo.MOD_ID, value = net.neoforged.api.distmarker.Dist.CLIENT)
 public final class MineGoClientTest {
     private static int scale, frames, ticks;
     private static MineGoScreen screen;

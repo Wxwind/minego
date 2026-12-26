@@ -1,0 +1,17 @@
+{
+  "ui.minego_ui.record": "录制快捷键",
+  "ui.minego_ui.recording": "请按下按键…",
+  "ui.minego_ui.clear": "清空搜索",
+  "ui.minego_ui.state.busy": "忙碌中",
+  "ui.minego_ui.state.expanded": "已展开",
+  "ui.minego_ui.state.collapsed": "已折叠",
+  "ui.minego_ui.state.multiline": "多行输入",
+  "ui.minego_ui.state.invalid": "输入无效",
+  "ui.minego_ui.state.step": "步长 %s",
+  "ui.minego_ui.state.page": "当前页",
+  "ui.minego_ui.state.location": "当前位置",
+  "ui.minego_ui.state.date": "当前日期",
+  "ui.minego_ui.state.time": "当前时间",
+  "ui.minego_ui.state.item": "当前项",
+  "ui.minego_ui.state.stage": "当前步骤"
+}

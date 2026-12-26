@@ -19,15 +19,13 @@ class RetainedTest {
         var disposed = new ArrayList<Integer>();
         var built = new ArrayList<Integer>();
         var motion = Transition.builder().animation(LINEAR).opacity().build();
-        try (var t = new UiTester(() -> Ui.forEachStrict(ids::get, i -> i, i -> {
+        try (var t = new UiTester(() -> Ui.forEach(ids::get, i -> i, i -> {
             built.add(i);
             Ui.onCleanup(() -> disposed.add(i));
             Ui.text(i.toString()).style(S.exit(S.opacity(0)), S.animate(motion));
             if (i == 3)
                 throw new IllegalArgumentException();
         }), 120, 100)) {
-            assertThrows(IllegalStateException.class, () -> ids.set(List.of(2, 2)));
-            assertEquals(List.of(1), built);
             assertThrows(IllegalArgumentException.class, () -> ids.set(List.of(2, 3)));
             assertEquals(List.of("1"), t.texts());
             assertEquals(List.of(3, 2), disposed);

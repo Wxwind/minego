@@ -25,7 +25,7 @@ public final class SearchField extends Container {
             }).onChange(this::setChanged);
             Ui.button("×").style(S.size(18, 18), S.padding(4)).tabStop(false).keepFocus()
                     .hidden(() -> query.get().isEmpty()).onClick(() -> clear(query))
-                    .label(Component.translatable("ui.minego.clear"));
+                    .label(Component.translatable("ui.minego_ui.clear"));
         });
     }
     private void clear(Signal<String> query) {

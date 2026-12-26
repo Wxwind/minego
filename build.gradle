@@ -19,15 +19,20 @@ sourceSets.main.resources {
     exclude("src/generated/**/.cache") // datagen cache files
 }
 
-sourceSets.create('clientTest') {
-    java.srcDir('src/testSupport/java')
+// Compile the internal test driver once, in its own IDE/Gradle module.
+// Do not publish this source set as a java-test-fixtures variant.
+sourceSets.create('testSupport') {
     compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
     runtimeClasspath += output + compileClasspath + sourceSets.main.runtimeClasspath
 }
 
+sourceSets.create('clientTest') {
+    compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath + sourceSets.testSupport.output
+    runtimeClasspath += output + compileClasspath + sourceSets.main.runtimeClasspath
+}
+
 sourceSets.test {
-    java.srcDir('src/testSupport/java')
-    compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath + sourceSets.testSupport.output
     runtimeClasspath += output + compileClasspath + sourceSets.main.runtimeClasspath
 }
 
@@ -47,6 +52,7 @@ neoForge {
         production { sourceSet(sourceSets.main) }
         smoke {
             sourceSet(sourceSets.main)
+            sourceSet(sourceSets.testSupport)
             sourceSet(sourceSets.clientTest)
         }
     }
@@ -141,12 +147,12 @@ tasks.register('verifyModJar') {
         new ZipFile(modJar.get().asFile).withCloseable { zip ->
             def names = zip.entries().collect { it.name }
             def forbidden = names.findAll {
-                it.startsWith('top/wxwind/biologydaily/') || it.contains('/testing/') ||
+                it.startsWith('top/wxwind/biologydaily/') || it.startsWith('assets/minego/') || it.contains('/testing/') ||
                     it.contains('ClientTest') || it.endsWith('/DailyJournalTest.class') || it.endsWith('/JournalDriver.class')
             }
             if (forbidden) throw new GradleException("Unexpected JAR entries: $forbidden")
             ['META-INF/neoforge.mods.toml', 'top/wxwind/minego/MineGo.class', 'META-INF/THIRD_PARTY_NOTICES.md',
-             'assets/minego/lang/en_us.json', 'assets/minego/lang/zh_cn.json'].each {
+             'assets/minego_ui/lang/en_us.json', 'assets/minego_ui/lang/zh_cn.json'].each {
                 if (!names.contains(it)) throw new GradleException("Missing JAR entry: $it")
             }
         }

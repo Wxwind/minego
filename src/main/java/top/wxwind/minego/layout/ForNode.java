@@ -21,13 +21,8 @@ public final class ForNode<T, K> extends Container {
     private final Function<T, K> key;
     private final Consumer<T> renderer;
     private final UiRuntime runtime;
-    private final boolean strict;
     public ForNode(Supplier<? extends List<T>> source, Function<T, K> key, Consumer<T> renderer) {
-        this(source,key,renderer,false);
-    }
-    public ForNode(Supplier<? extends List<T>> source, Function<T,K> key, Consumer<T> renderer, boolean strict) {
         super(Flow.COLUMN);
-        this.strict = strict;
         this.key = key;
         this.renderer = renderer;
         runtime = UiRuntime.current();
@@ -38,7 +33,6 @@ public final class ForNode<T, K> extends Container {
         for (T item : items) {
             K id = key.apply(item);
             if (unique.containsKey(id)) {
-                if (strict) throw new IllegalStateException("Duplicate ui.For key: " + id);
                 continue; // ui/flow.go: first occurrence wins.
             }
             unique.put(id, item);

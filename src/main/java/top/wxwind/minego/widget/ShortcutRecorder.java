@@ -22,10 +22,10 @@ public final class ShortcutRecorder extends Container {
         super(Flow.BOX);
         themedStyle(t -> S.of(S.padding(5),S.background(t.surface()),S.textColor(t.text()),
                 S.focused(S.border(1,t.accent()))));
-        children(() -> Ui.text(() -> armed.get() ? Component.translatable("ui.minego.recording")
-                : value.get()==null ? Component.translatable("ui.minego.record")
+        children(() -> Ui.text(() -> armed.get() ? Component.translatable("ui.minego_ui.recording")
+                : value.get()==null ? Component.translatable("ui.minego_ui.record")
                 : Component.literal(value.get().display())));
-        focusable(true).role(Semantics.Role.BUTTON).label(Component.translatable("ui.minego.record"))
+        focusable(true).role(Semantics.Role.BUTTON).label(Component.translatable("ui.minego_ui.record"))
                 .onClick(() -> armed.set(true)).onFocus(on -> { if (!on) armed.set(false); })
                 .onKey(e -> {
                     if (!armed.peek()) return false;

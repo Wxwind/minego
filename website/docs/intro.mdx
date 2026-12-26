@@ -1,0 +1,22 @@
+---
+slug: /
+sidebar_label: 介绍
+title: MineGo UI 开发指南
+---
+
+**MineGo UI 0.1.0** 是为 Minecraft 1.21.1 和 NeoForge 构建的 Java 客户端 UI 库。你可以用它制作图鉴、设置面板和游戏内菜单。界面由 Minecraft 绘制，无需在游戏里嵌入浏览器。
+
+## 从哪里开始
+
+| 你的目标 | 推荐阅读 |
+| --- | --- |
+| 安装一个依赖 MineGo UI 的 Mod | [玩家安装](./installation.md) |
+| 第一次在 Mod 中打开界面 | [接入依赖](./installation.md) → [快速开始](./getting-started.md) |
+| 学习条件显示与动态内容 | [响应式状态](./reactivity.md) → [结构控制](./flow.md) |
+| 做一个可搜索的图鉴 | [响应式状态](./reactivity.md) → [搜索和虚拟列表](./lists.md) |
+| 做带确认提示的设置页 | [布局](./layout.md) → [表单](./widgets.md) → [弹窗](./layers.md) |
+| 查找组件参数和示例 | [组件总览](./components.md) · [节点交互](./nodes.md) |
+| 添加动画与过渡 | [数值动画](./motion.md) · [样式过渡](./transitions.md) · [时间轴](./timeline.md) |
+| 从 MyGo 迁移或查找方法 | [API 索引](./api.md) · [常见问题](./faq.md) |
+
+MineGo UI 从 MyGo 的原生 UI 模块裁剪而来，保留了响应式状态、作用域、布局和动画。Minecraft 负责窗口、输入与渲染循环。MyGo 的桌面窗口、WebView 和 Go 绑定不在本库范围内。
