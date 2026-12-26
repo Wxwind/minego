@@ -8,6 +8,7 @@ const config: Config = {
   favicon: 'img/logo.svg',
   url: process.env.SITE_URL || 'http://localhost:3000',
   baseUrl: process.env.BASE_URL || '/',
+  trailingSlash: true,
   onBrokenLinks: 'throw',
   markdown: {hooks: {onBrokenMarkdownLinks: 'throw'}},
   i18n: {defaultLocale: 'zh-Hans', locales: ['zh-Hans']},
