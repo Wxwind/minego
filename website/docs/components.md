@@ -10,7 +10,9 @@
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import top.wxwind.minego.Ui;
+import top.wxwind.minego.render.Svg;
 import top.wxwind.minego.style.*;
 import top.wxwind.minego.widget.*;
 ```
@@ -25,7 +27,7 @@ import top.wxwind.minego.widget.*;
 
 ## [文本、图像与绘制](./components/display.md)
 
-[文本 `text`](./components/display.md#text) · [格式化文本 `textf`](./components/display.md#textf) · [富文本 `richText`](./components/display.md#richtext) · [徽标 `badge`](./components/display.md#badge) · [头像 `avatar`](./components/display.md#avatar) · [纹理图片 `image`](./components/display.md#image) · [图标 `icon`](./components/display.md#icon) · [自定义画布 `canvas`](./components/display.md#canvas)
+[文本 `text`](./components/display.md#text) · [格式化文本 `textf`](./components/display.md#textf) · [富文本 `richText`](./components/display.md#richtext) · [徽标 `badge`](./components/display.md#badge) · [头像 `avatar`](./components/display.md#avatar) · [纹理图片 `image`](./components/display.md#image) · [图标 `icon`](./components/display.md#icon) · [SVG 图标](./components/display.md#svg) · [自定义画布 `canvas`](./components/display.md#canvas)
 
 ## [按钮与选择](./components/actions.md)
 

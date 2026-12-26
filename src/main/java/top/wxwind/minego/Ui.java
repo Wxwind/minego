@@ -6,6 +6,7 @@ import top.wxwind.minego.layout.*;
 import top.wxwind.minego.motion.*;
 import top.wxwind.minego.node.*;
 import top.wxwind.minego.reactive.*;
+import top.wxwind.minego.render.Svg;
 import top.wxwind.minego.runtime.UiRuntime;
 import top.wxwind.minego.style.Attr;
 import top.wxwind.minego.style.S;
@@ -220,6 +221,8 @@ public final class Ui {
     public static ZStack zStack() { return new ZStack(); }
     public static Icon icon(Icon.Glyph glyph) { return new Icon(() -> glyph); }
     public static Icon icon(Supplier<Icon.Glyph> source) { return new Icon(source); }
+    public static Icon icon(Svg svg) { return icon(Icon.svg(svg)); }
+    public static Icon icon(ResourceLocation svgResource) { return icon(Svg.load(svgResource)); }
     public static Icon icon(ResourceLocation mask, int resolution) { return icon(Icon.texture(mask, resolution)); }
     public static Theme theme() {
         Node parent = UiRuntime.current().parent();

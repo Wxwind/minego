@@ -7,6 +7,7 @@ import top.wxwind.minego.motion.*;
 import top.wxwind.minego.node.*;
 import top.wxwind.minego.reactive.Binding;
 import top.wxwind.minego.render.PaintContext;
+import top.wxwind.minego.render.Svg;
 import top.wxwind.minego.style.Align;
 
 /** A monochrome resource-pack mask, or a scalable application painter. */
@@ -38,6 +39,7 @@ public final class Icon extends Node {
         if (size <= 0) throw new IllegalArgumentException("Invalid icon resolution");
         return id == null ? null : (c, r, color) -> c.tintedImage(id, r, size, size, color);
     }
+    public static Glyph svg(Svg value) { return value == null ? null : value::paintIcon; }
     @Override protected Size measureContent(Constraints c) {
         float size = inheritedFontSize();
         return new Size(c.width(size), c.height(size));

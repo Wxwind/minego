@@ -81,7 +81,14 @@ configurations {
     runtimeClasspath.extendsFrom localRuntime
 }
 
+repositories { mavenCentral() }
+
 dependencies {
+    // JSVG is internal to MineGo; bundle it so mods do not add a second dependency.
+    compileOnly 'com.github.weisj:jsvg:2.0.0'
+    jarJar('com.github.weisj:jsvg:2.0.0') { version { strictly '[2.0.0,2.1.0)'; prefer '2.0.0' } }
+    additionalRuntimeClasspath 'com.github.weisj:jsvg:2.0.0'
+    testRuntimeOnly 'com.github.weisj:jsvg:2.0.0'
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'

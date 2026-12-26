@@ -43,7 +43,7 @@ Ui.row().style(S.gap(6), S.align(Align.CENTER)).children(() -> {
 });
 ```
 
-示例使用自己的 32 × 32 像素图片，放在 `src/main/resources/assets/examplemod/textures/gui/emblem.png`，显示尺寸为 16 × 16。翻译键放在对应语言文件中。还可以用 `Ui.icon` 加载图标，用 `Ui.canvas` 自定义绘制。
+示例使用自己的 32 × 32 像素图片，放在 `src/main/resources/assets/examplemod/textures/gui/emblem.png`，显示尺寸为 16 × 16。翻译键放在对应语言文件中。使用 `Ui.icon` 加载 [SVG 图标](./components/display.md#svg)时，只需传入资源位置或已解析的 `Svg`。自定义绘制见 [`Ui.canvas`](./components/display.md#canvas)。
 
 ## 链式调用顺序
 

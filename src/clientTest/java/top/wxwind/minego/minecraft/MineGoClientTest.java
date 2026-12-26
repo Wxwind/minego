@@ -62,7 +62,15 @@ public final class MineGoClientTest {
             }
             screen = new MineGoScreen(net.minecraft.network.chat.Component.literal("MineGo")) {
                 @Override protected void view() {
-                    Ui.text("MineGo");
+                    Ui.column().children(() -> {
+                        Ui.text("MineGo");
+                        Ui.icon(top.wxwind.minego.render.Svg.parse("""
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                              <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/>
+                              <path d="M10 8h4v8h-4z" fill="currentColor"/>
+                            </svg>
+                            """)).style(S.size(24,24), S.textColor(0xff27ae80));
+                    });
                 }
             };
             mc.setScreen(screen);

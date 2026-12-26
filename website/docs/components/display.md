@@ -92,6 +92,64 @@ Ui.icon((ctx, square, tint) -> ctx.fill(square, tint, 2))
     .style(S.size(12, 12), S.textColor(0xFF27AE80));
 ```
 
+## SVG 图标 · icon {#svg}
+
+`Icon icon(Svg svg)` · `Icon icon(ResourceLocation svgResource)`
+
+MineGo 已内置 JSVG，使用打包好的 Mod 时无需另装解析库。图标按 SVG 的透明度绘制，颜色继承自文字样式，也可以用 `S.textColor` 单独指定。
+
+### 从资源包加载问号图标
+
+将下面的内容保存到 `src/main/resources/assets/examplemod/icons/help.svg`。把目录和 Java 代码中的 `examplemod` 一起替换成你的 Mod ID。
+
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
+     fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+  <circle cx="12" cy="12" r="10"/>
+  <path d="M9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14M12 17h0.01"/>
+</svg>
+```
+
+在 `view()` 中传入相对命名空间根目录的路径，保留 `.svg` 后缀。只传一个 `ResourceLocation` 即可，带分辨率的双参数重载用于纹理蒙版。
+
+```java
+Ui.icon(ResourceLocation.fromNamespaceAndPath("examplemod", "icons/help.svg"))
+    .style(S.size(14, 14), S.textColor(0xFFDFB97B))
+    .tooltip(Component.literal("帮助说明"));
+```
+
+鼠标悬停时会显示提示，无需绑定点击事件。首次绘制时才读取文件，资源包重载后会清空缓存。如果出现 `Unable to load SVG`，先核对文件位置与报错中的资源 ID。
+
+### 内联 SVG 与动态切换
+
+用 `Svg.parse(String)` 或 `Svg.parse(byte[])` 解析内容。下面的示例在创建界面时解析两个箭头，勾选后通过 `Icon.svg` 生成的图形切换方向。
+
+```java
+var expanded = Ui.newSignal(false);
+var right = Icon.svg(Svg.parse("""
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+      <path d="M5 3L12 8L5 13Z"/>
+    </svg>
+    """));
+var down = Icon.svg(Svg.parse("""
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+      <path d="M3 5L8 12L13 5Z"/>
+    </svg>
+    """));
+Ui.row().children(() -> {
+    Ui.checkbox(expanded, "展开");
+    Ui.icon(() -> expanded.get() ? down : right).style(S.size(16, 16));
+});
+```
+
+固定图标可直接用 `Ui.icon(svg)`。动态切换资源包图标时，用 `Svg.load(id)` 代替示例中的 `Svg.parse(...)`，也可以添加[交叉淡化](../transitions.md#content)。
+
+### 尺寸与颜色
+
+- 图标默认跟随字号。在矩形区域内，图标以短边为边长居中绘制。MineGo 按图标尺寸和 GUI 缩放缓存纹理，单边最多 256 像素。
+- 如果图标变成实心方块，检查 SVG 是否带有不透明背景。白色背景也会被着色，镂空区域应保持透明。
+- 如需保留原色，可调用 `svg.rasterize(32, 32)` 获取 `BufferedImage`，宽高必须为正整数。SVG 禁止加载外部资源，请将图形直接写在文件中。
+
 ## 自定义画布 · canvas {#canvas}
 
 `Canvas canvas(Canvas.Painter painter)`

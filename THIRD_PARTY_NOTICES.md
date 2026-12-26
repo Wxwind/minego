@@ -29,3 +29,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+MineGo bundles [JSVG 2.0.0](https://github.com/weisJ/jsvg) for SVG rendering.
+Copyright (c) 2021–2025 Jannis Weis. Distributed under the MIT License; the
+original license is retained in the bundled JSVG JAR.
