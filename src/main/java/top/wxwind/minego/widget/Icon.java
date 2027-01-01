@@ -17,7 +17,8 @@ public final class Icon extends Node {
     private ContentTransition transition;
     private AnimatedFloat fade;
     public Icon(Supplier<Glyph> source) {
-        alignSelf(Align.CENTER);
+        if (parent() instanceof Container container && (container.flow()==Flow.ROW || container.flow()==Flow.COLUMN))
+            alignSelf(Align.CENTER);
         semantics(new Semantics(Semantics.Role.IMAGE, null, null, false, false));
         new Binding<>(owner(), source, next -> {
             if (transition != null && glyph != null) {
@@ -39,7 +40,10 @@ public final class Icon extends Node {
         if (size <= 0) throw new IllegalArgumentException("Invalid icon resolution");
         return id == null ? null : (c, r, color) -> c.tintedImage(id, r, size, size, color);
     }
-    public static Glyph svg(Svg value) { return value == null ? null : value::paintIcon; }
+    private record Vector(Svg svg) implements Glyph {
+        @Override public void draw(PaintContext c,Rect r,int tint) { svg.paintIcon(c,r,tint); }
+    }
+    public static Glyph svg(Svg value) { return value==null?null:new Vector(value); }
     @Override protected Size measureContent(Constraints c) {
         float size = inheritedFontSize();
         return new Size(c.width(size), c.height(size));
@@ -52,7 +56,10 @@ public final class Icon extends Node {
     private void drawGlyph(PaintContext c, Glyph g, float opacity) {
         if (g == null || opacity <= 0) return;
         c.pushOpacity(opacity);
-        try { g.draw(c, square(), inheritedTextColor()); }
+        try {
+            if (g instanceof Vector v) v.svg.forTheme(theme().isDark()).paintIcon(c,square(),inheritedTextColor());
+            else g.draw(c,square(),inheritedTextColor());
+        }
         finally { c.popOpacity(); }
     }
     @Override protected void paintSelf(PaintContext c) {

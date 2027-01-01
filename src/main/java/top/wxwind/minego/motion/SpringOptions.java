@@ -13,6 +13,25 @@ public record SpringOptions(float mass, float stiffness, float damping, float pr
         if (precision <= 0)
             precision = .001f;
     }
+    public float progress(java.time.Duration elapsed) {
+        if (elapsed.isNegative() || elapsed.isZero()) return 0;
+        var track=new FloatTrack(0);
+        track.target=1;
+        track.solveSpring(this,elapsed.getSeconds()+elapsed.getNano()*1e-9);
+        return track.value;
+    }
+    public java.time.Duration settleTime() {
+        var track=new FloatTrack(0);
+        track.target=1;
+        double speed=precision*Math.sqrt(stiffness/mass);
+        for (int ms=1;ms<=60000;ms++) {
+            track.value=track.velocity=0;
+            track.solveSpring(this,ms*.001);
+            if (Math.abs(track.value-1)<=precision && Math.abs(track.velocity)<=speed)
+                return java.time.Duration.ofMillis(ms);
+        }
+        return java.time.Duration.ofMinutes(1);
+    }
     public static SpringOptions smooth() {
         return new SpringOptions(1, 170, 26, .001f);
     }

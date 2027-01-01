@@ -20,6 +20,11 @@ public final class UiRuntime implements Disposable {
     private final Deque<Node> parents = new ArrayDeque<>();
     private boolean building;
     private Node windowRoot;
+    private top.wxwind.minego.widget.ToastViewport toasts;
+    public top.wxwind.minego.widget.ToastViewport toasts() {
+        return toasts!=null && toasts.valid() ? toasts : null;
+    }
+    public void toasts(top.wxwind.minego.widget.ToastViewport viewport) { toasts=viewport; }
     public Node windowRoot() { return windowRoot; }
     private long lastId;
     public interface MenuHost {
@@ -34,6 +39,17 @@ public final class UiRuntime implements Disposable {
     public void openMenu(Node anchor, top.wxwind.minego.node.Menu menu,
                          top.wxwind.minego.layout.Point at) {
         if (menus != null) menus.open(anchor, menu, at);
+    }
+    private double pointerX = Double.NaN, pointerY = Double.NaN;
+    private boolean windowActive = true;
+    public void pointer(double x, double y) { pointerX = x; pointerY = y; }
+    public double pointerX() { return pointerX; }
+    public double pointerY() { return pointerY; }
+    public boolean windowActive() { return windowActive; }
+    public void windowActive(boolean active) {
+        if (windowActive == active) return;
+        windowActive = active;
+        windowRoot.refreshAppearance();
     }
     private boolean keyboardInput;
     private int modifiers;
@@ -67,6 +83,10 @@ public final class UiRuntime implements Disposable {
     public boolean focusWithin(Node node) {
         Node current = focusOwner == null ? null : focusOwner.get();
         return current != null && current.attachedTo(node);
+    }
+    public void blur() {
+        beforeLayout.clear();
+        requestFocus(null,true);
     }
     public void autoFocus(Node node, boolean preventScroll) {
         beforeLayout.add(() -> requestFocus(node, preventScroll));
@@ -125,6 +145,9 @@ public final class UiRuntime implements Disposable {
     public Owner owner() {
         return owners.peek();
     }
+    private top.wxwind.minego.style.Style tooltipStyle;
+    public top.wxwind.minego.style.Style tooltipStyle() { return tooltipStyle; }
+    public void tooltipStyle(top.wxwind.minego.style.Style value) { tooltipStyle=value; }
     public Owner rootOwner() {
         return rootOwner;
     }

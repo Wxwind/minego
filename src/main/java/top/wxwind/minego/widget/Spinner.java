@@ -7,8 +7,8 @@ public final class Spinner extends Canvas {
         super((node, c) -> {
             var r = node.bounds();
             float cx = r.x() + r.width() / 2;
-            c.fill(new top.wxwind.minego.layout.Rect(cx - 1, r.y(), 2, 5), 0xFF78945C, 1);
-            c.fill(new top.wxwind.minego.layout.Rect(cx - 1, r.bottom() - 3, 2, 3), 0x5578945C,
+            c.fill(new top.wxwind.minego.layout.Rect(cx - 1, r.y(), 2, 5), node.drawnTheme().accent(), 1);
+            c.fill(new top.wxwind.minego.layout.Rect(cx - 1, r.bottom() - 3, 2, 3), node.drawnTheme().accent() & 0xffffff | 0x55000000,
                     1);
         });
         var spin = Ui.keyframes(

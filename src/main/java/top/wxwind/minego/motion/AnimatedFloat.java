@@ -10,7 +10,20 @@ public final class AnimatedFloat implements Readable<Float>, Disposable, Animati
     private final FloatTrack track;
     private final AnimationEngine engine;
     private final Animation animation;
+    private Keyframes.Sequence sequence;
     private boolean jumped;
+    public String format(String pattern) { return String.format(java.util.Locale.ROOT,pattern,get()); }
+    public void play(java.util.List<Keyframe> frames) { play(frames,Keyframes.Options.ONCE); }
+    public void play(java.util.List<Keyframe> frames,Keyframes.Options options) {
+        if (closed) return;
+        var next=new Keyframes.Sequence(frames,options,engine.now(),shown.peek());
+        if (next.instant(engine.preference())) { settle(next.goal); return; }
+        jumped=false;
+        track.snap(shown.peek());
+        sequence=next;
+        settled.set(false);
+        engine.activate(this);
+    }
     private long lastJump;
     private static final long MAX_JUMP_GAP = 100_000_000L;
     private static void check(float v) {
@@ -32,6 +45,7 @@ public final class AnimatedFloat implements Readable<Float>, Disposable, Animati
         if (closed)
             return;
         check(target);
+        sequence=null;
         if (engine.preference() == MotionPreference.DISABLED
                 || engine.preference() == MotionPreference.REDUCED && !value.nonMotion()) {
             settle(target);
@@ -53,6 +67,7 @@ public final class AnimatedFloat implements Readable<Float>, Disposable, Animati
         if (closed)
             return;
         check(value);
+        sequence=null;
         long now = engine.now(), elapsed = now - lastJump;
         float velocity = 0;
         if (jumped && elapsed <= MAX_JUMP_GAP)
@@ -65,7 +80,8 @@ public final class AnimatedFloat implements Readable<Float>, Disposable, Animati
         shown.set(value);
         settled.set(true);
     }
-    private void settle(float value) {
+    void settle(float value) {
+        sequence=null;
         jumped = false;
         track.snap(value);
         engine.deactivate(this);
@@ -79,6 +95,14 @@ public final class AnimatedFloat implements Readable<Float>, Disposable, Animati
     public boolean step(long now, float dt) {
         if (closed)
             return false;
+        if (sequence!=null) {
+            var current=sequence;
+            float value=current.sample(now);
+            if (current.done || current.instant(engine.preference())) { settle(current.goal); return false; }
+            track.snap(value);
+            shown.set(value);
+            return true;
+        }
         if (engine.preference() == MotionPreference.DISABLED
                 || engine.preference() == MotionPreference.REDUCED && !track.goalAnimation().nonMotion()) {
             settle(track.goal());
@@ -102,7 +126,7 @@ public final class AnimatedFloat implements Readable<Float>, Disposable, Animati
         return shown.peek();
     }
     public float target() {
-        return track.goal();
+        return sequence==null?track.goal():sequence.goal;
     }
     /** Instantaneous velocity of the current path, including during a delayed handoff. */
     public float velocity() {

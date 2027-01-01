@@ -18,7 +18,7 @@ Ui.alertDialog(open, "重置计数", "确定要清零吗？", () -> {
 });
 ```
 
-取消只关闭弹窗。确认会先把 `open` 设为 `false`，再执行回调。`toastViewport` 建在弹窗外，关闭弹窗后仍能显示消息。`show(String)` 默认显示 3 秒，返回的 ID 可交给 `dismiss(id)` 提前关闭。
+取消只关闭弹窗。确认会先把 `open` 设为 `false`，再执行回调。`toastViewport` 建在弹窗外，关闭弹窗后仍能显示消息。`show(String)` 默认显示 4 秒，返回的 ID 可交给 `dismiss(id)` 提前关闭。
 
 ## 在按钮旁展开说明
 

@@ -120,6 +120,58 @@ public final class MineGoClientTest {
         if (scale == 3) checkExtensions(g, mc);
     }
     private static void checkExtensions(net.minecraft.client.gui.GuiGraphics g, Minecraft mc) throws Exception {
+        // MyGo disabled_cascade_test.go: local and explicit opacity multiply at paint time.
+        var palette = Ui.newSignal(top.wxwind.minego.style.Theme.light().disabledOpacity(.64f));
+        float[] alpha = new float[2];
+        try (var t = new top.wxwind.minego.testing.UiTester(() -> Ui.themed(palette::get).children(() -> {
+            Ui.box().style(S.size(20, 20), S.opacity(.5f)).disabled(true).draw((c, r) -> alpha[0] = c.opacity());
+            Ui.themed(top.wxwind.minego.style.Theme.light().disabledOpacity(.2f)).children(() ->
+                    Ui.box().style(S.size(20, 20)).disabled(true).draw((c, r) -> alpha[1] = c.opacity()));
+        }), 100, 100)) {
+            t.view().render(g, 0, 0, 0);
+            check(alpha[0] == .32f && alpha[1] == .2f, "Disabled opacity");
+            palette.set(palette.peek().disableAutoDimming(true));
+            t.view().render(g, 0, 0, 0);
+            check(alpha[0] == .5f && alpha[1] == .2f, "DisableAutoDimming scope");
+        }
+        var help = top.wxwind.minego.render.Svg.parse("""
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="10"/>
+                  <path d="M9 9a3 3 0 1 1 4 3q-1 0-1 2M12 16v2"/>
+                </svg>
+                """);
+        try (var t = new top.wxwind.minego.testing.UiTester(() -> {
+            var immediate = Ui.theme().tooltipDelay(java.time.Duration.ofMillis(-1));
+            Ui.icon(help).themeScope(() -> immediate).style(S.size(24, 24))
+                    .tooltip(net.minecraft.network.chat.Component.literal("Help"));
+        }, 160, 60)) {
+            t.view().render(g, 12, 12, 0);
+            g.flush();
+            check(t.view().tooltip() != null && "Help".equals(t.view().tooltip().getString()),
+                    "SVG help tooltip on first hover frame");
+        }
+        // MyGo TestImageFitsAndGray checks the rendered image as well as the layout.
+        var texture = new net.minecraft.client.renderer.texture.DynamicTexture(1, 1, false);
+        var source = mc.getTextureManager().register("minego_test_color", texture);
+        try (var t = new top.wxwind.minego.testing.UiTester(() ->
+                Ui.image(() -> source, 1, 1).grayscale(true).style(S.size(24, 24)), 100, 100)) {
+            int previous = 0;
+            for (int pixel : new int[]{0xff0000ff, 0xff00ff00}) {
+                texture.getPixels().setPixelRGBA(0, 0, pixel);
+                texture.upload();
+                t.view().render(g, 0, 0, 0);
+                g.flush();
+                try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+                    int center = (int)(12 * mc.getWindow().getGuiScale());
+                    int color = image.getPixelRGBA(center, center);
+                    int gray = color & 255;
+                    check(gray > previous && gray < 255 && (color & 0xffffff) == gray * 0x010101, "Grayscale image");
+                    previous = gray;
+                }
+            }
+        } finally {
+            mc.getTextureManager().release(source);
+        }
         boolean[] chosen = {false};
         try (var t = new top.wxwind.minego.testing.UiTester(() -> {
             Ui.column().style(S.size(200, 128), S.padding(12), S.gap(8), S.background(0xff27241e))
@@ -136,7 +188,9 @@ public final class MineGoClientTest {
             t.view().render(g, 98, 15, 0);
             g.flush();
             t.click("Actions");
-            check(t.focused("Open"), "Menu item focus");
+            check(!t.focused("Open"), "Pointer opening should not highlight an item");
+            t.hover("Open");
+            check(t.focused("Open"), "Menu item focus on hover");
             t.view().render(g, 150, 90, 0);
             g.flush();
             try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
@@ -148,7 +202,7 @@ public final class MineGoClientTest {
         var notes = Ui.newSignal("");
         var color = Ui.newSignal(0xff56b09a);
         try (var t = new top.wxwind.minego.testing.UiTester(() ->
-                Ui.themed(top.wxwind.minego.style.Theme.DARK)
+                Ui.themed(top.wxwind.minego.style.Theme.dark())
                         .style(S.size(420,312),S.padding(14),S.gap(10)).children(() -> {
                             Ui.row().style(S.gap(8)).children(() -> {
                                 Ui.avatar("Field",20);

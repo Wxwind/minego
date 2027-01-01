@@ -12,6 +12,7 @@
 | `ui.NewSignal` | `Ui.newSignal` | 类型为 `reactive.Signal<T>`，写入限定在客户端线程 |
 | `ui.For` | `Ui.forEach` | Java 函数分别提供列表、键和行内容 |
 | `s.Width(s.Fill)` | `S.width(Length.FILL)` | `style.S` 和 `style.Length` 使用 GUI 尺寸 |
+| `ui.LightTheme()`、`ui.DarkTheme()` | [`Theme.light()`、`Theme.dark()`](./theme.md) | 使用不可变链式配置 |
 | 动画过渡 | `motion.Transition.builder()` | 用 `S.animate` 应用到节点 |
 
 ## 按任务查找
@@ -29,7 +30,7 @@
 | 组织页面 | `tabs`、`tabPanels`、`sidebar`、`sidebarItem`、`breadcrumbs`、`collapsible`、`accordion` | [标签页](./widgets.md) |
 | 操作和输入 | `button`、`primaryButton`、`form`、`field`、`textInput`、`select`、`checkbox` | [表单](./widgets.md) |
 | 滚动和数据 | `scrollView`、`list`、`gridView`、`table`、`tree` | [虚拟列表](./lists.md) |
-| 浮层反馈 | `overlay`、`dialog`、`alertDialog`、`popover`、`toastViewport` | [弹窗](./layers.md) |
+| 浮层反馈 | `overlay`、`dialog`、`dialogFor`、`dialogBase`、`alertDialog`、`popover`、`popoverBase`、`toastViewport`、`toastViewportBase`、`toast`、`toastAction`、`addToast`、`closeToast` | [弹窗](./layers.md) |
 | 进度和动效 | `spinner`、`meter`、`progressBar`、`newAnimated`、`onFrame`、`newTimeline` | [动画](./motion.md) |
 
 ## 图片、图标与文本

@@ -6,8 +6,8 @@ import java.util.function.Supplier;
 public final class Badge extends Container {
     public Badge(Supplier<Component> label) {
         super(Flow.BOX);
-        themedStyle(t -> S.of(S.padding(t.spacing()/2, t.spacing()*1.5f), S.radius(6),
-                S.background(t == Theme.LIGHT ? 0xFFE1D8C8 : t.surface()), S.textColor(t.muted())));
+        themedStyle(t -> S.of(S.padding(t.spacing()/2, t.spacing()*1.5f), S.radius(t.radius()),
+                S.background(t.surface()), S.textColor(t.textMuted())));
         children(() -> new Text(label));
     }
 }

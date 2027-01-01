@@ -13,8 +13,47 @@ public final class Timeline implements Disposable {
     private final AnimationEngine engine = AnimationEngine.current();
     private final FrameLoop loop = engine.onFrame(this::frame);
     private long cursor, duration, time, last = engine.now();
-    private boolean paused, reverse, closed, done;
+    private boolean paused, reverse, closed, done, nonMotion;
+    public Timeline nonMotion(boolean value) { nonMotion=value; cue(false); return this; }
+    private boolean reducedMotion() {
+        return engine.preference()==MotionPreference.DISABLED ||
+                !nonMotion && engine.preference()==MotionPreference.REDUCED;
+    }
 
+    private final Signal<Boolean> resting=new Signal<>(false);
+    private final java.util.Map<String,Long> labels=new java.util.HashMap<>();
+    private long previousStart,delay,repeatDelay;
+    private int repeat;
+    private boolean alternate;
+    @FunctionalInterface public interface Placement { long resolve(Timeline timeline); }
+    public static Placement atTime(long nanos) { return t -> nanos; }
+    public static Placement afterPrevious(long offset) { return t -> Math.addExact(t.cursor,offset); }
+    public static Placement withPrevious(long offset) { return t -> Math.addExact(t.previousStart,offset); }
+    public static Placement atLabel(String name,long offset) {
+        return t -> {
+            Long at=t.labels.get(name);
+            if (at==null) throw new IllegalArgumentException("Unknown timeline label "+name);
+            return Math.addExact(at,offset);
+        };
+    }
+    public Timeline label(String name) { return label(name,afterPrevious(0)); }
+    public Timeline label(String name,Placement at) { labels.put(name,Math.max(0,at.resolve(this))); return this; }
+    public Readable<Float> tween(Tween tween,Placement at) { return tween(tween,at.resolve(this)); }
+    public Timeline playback(long delayNanos,int repeats,boolean alternate,long repeatDelayNanos) {
+        if (repeats < -1 || delayNanos<0 || repeatDelayNanos<0) throw new IllegalArgumentException("Invalid playback");
+        delay=delayNanos; repeat=repeats; this.alternate=alternate; repeatDelay=repeatDelayNanos;
+        cue(false);
+        return this;
+    }
+    public long duration() { return duration; }
+    public long time() { return head.get(); }
+    public boolean settled() { return resting.get(); }
+    public float progress() { return duration>0 ? (float)time()/duration : settled() && !reverse ? 1 : 0; }
+    public void seek(long nanos) {
+        time=Math.addExact(delay,Math.max(0,nanos));
+        paused=true;
+        cue(false);
+    }
     public Readable<Float> tween(Tween tween) {
         return tween(tween, cursor);
     }
@@ -24,10 +63,11 @@ public final class Timeline implements Disposable {
         if (!Float.isFinite(tween.from()) || !Float.isFinite(tween.to()) || tween.durationNanos() < 0)
             throw new IllegalArgumentException("Expected finite values and non-negative duration");
         long start = Math.max(0, startNanos);
+        previousStart=start;
         cursor = Math.addExact(start, tween.durationNanos());
         if (cursor > duration) {
             duration = cursor;
-            if (!paused && (!reverse && done || engine.preference() != MotionPreference.FULL))
+            if (!paused && (!reverse && done || reducedMotion()))
                 cue(false);
         }
         return new Memo<>(tracks, () -> {
@@ -45,24 +85,34 @@ public final class Timeline implements Disposable {
     private boolean frame(Frame frame) {
         long delta = Math.max(0, frame.nowNanos() - last);
         last = frame.nowNanos();
-        time = reverse ? Math.max(0, time - delta) : time + Math.min(duration - time, delta);
+        time = reverse ? Math.max(0, time - delta) : time + Math.min(Long.MAX_VALUE - time, delta);
         cue(delta > 0);
         return playing();
     }
     private void cue(boolean advanced) {
         if (closed)
             return;
-        boolean reduced = !paused && engine.preference() != MotionPreference.FULL;
-        if (reduced)
-            time = reverse ? 0 : duration;
-        done = reduced || (reverse ? time == 0 : time == duration && (duration > 0 || advanced));
+        boolean reduced = !paused && reducedMotion();
+        long stride=Math.addExact(duration,repeatDelay);
+        long end=repeat<0 ? Long.MAX_VALUE : Math.addExact(Math.addExact(delay,duration),Math.multiplyExact(stride,repeat));
+        boolean played=time>delay || advanced && time>=delay;
+        if (reduced) time=reverse?0:end;
+        time=Math.min(time,end);
+        long raw=Math.max(0,time-delay);
+        done=reduced || (reverse ? time<=delay : duration==0 ? played : time>=end);
+        long cycle=stride==0?0:raw/stride;
+        if (repeat>=0) cycle=Math.min(repeat,cycle);
+        long local=Math.min(duration,raw-cycle*stride);
+        if (alternate && (cycle&1)!=0) local=duration-local;
+        if (reduced) local=reverse || alternate && repeat>=0 && repeat%2==1 ? 0 : duration;
+        resting.set(done);
         if (paused || done)
             loop.stop();
         else if (!loop.running()) {
             last = engine.now();
             loop.start();
         }
-        head.set(time);
+        head.set(local);
     }
     public void play() {
         if (done && !reverse)
@@ -85,9 +135,7 @@ public final class Timeline implements Disposable {
         cue(false);
     }
     public void seekProgress(float value) {
-        time = (long) (Math.max(0d, Math.min(1d, value)) * duration);
-        paused = true;
-        cue(false);
+        seek((long) (Math.max(0d, Math.min(1d, value)) * duration));
     }
     public long durationNanos() {
         return duration;

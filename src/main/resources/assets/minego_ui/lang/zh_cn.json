@@ -1,4 +1,18 @@
 {
+  "ui.minego_ui.list.separator": "、",
+  "ui.minego_ui.search": "搜索",
+  "ui.minego_ui.clear_shortcut": "清除快捷键",
+  "ui.minego_ui.decimal.invalid": "请输入有效数字",
+  "ui.minego_ui.decimal.precision": "最多保留 %s 位小数",
+  "ui.minego_ui.decimal.min": "不能小于 %s",
+  "ui.minego_ui.decimal.max": "不能大于 %s",
+  "ui.minego_ui.state.mixed": "部分选中",
+  "ui.minego_ui.edit.undo": "撤销",
+  "ui.minego_ui.edit.redo": "重做",
+  "ui.minego_ui.edit.cut": "剪切",
+  "ui.minego_ui.edit.copy": "复制",
+  "ui.minego_ui.edit.paste": "粘贴",
+  "ui.minego_ui.edit.all": "全选",
   "ui.minego_ui.record": "录制快捷键",
   "ui.minego_ui.recording": "请按下按键…",
   "ui.minego_ui.clear": "清空搜索",
@@ -13,5 +27,8 @@
   "ui.minego_ui.state.date": "当前日期",
   "ui.minego_ui.state.time": "当前时间",
   "ui.minego_ui.state.item": "当前项",
-  "ui.minego_ui.state.stage": "当前步骤"
+  "ui.minego_ui.state.stage": "当前步骤",
+  "ui.minego_ui.state.readonly": "只读",
+  "ui.minego_ui.state.disabled": "已禁用",
+  "ui.minego_ui.state.position": "第 %s 项，共 %s 项"
 }

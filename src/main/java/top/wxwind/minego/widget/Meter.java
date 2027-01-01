@@ -32,6 +32,6 @@ public final class Meter extends Node {
         float width = (float)(fraction()*r.width());
         c.fill(r, theme().surface(), r.height()/2);
         if (width > 0) c.fill(new Rect(rtl() ? r.right()-width : r.x(), r.y(), width, r.height()),
-                colors == null ? theme().accent() : colors.apply(current), Math.min(width, r.height())/2);
+                colors == null ? drawnTheme().accent() : colors.apply(current), Math.min(width, r.height())/2);
     }
 }

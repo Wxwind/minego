@@ -1,4 +1,18 @@
 {
+  "ui.minego_ui.list.separator": ", ",
+  "ui.minego_ui.search": "Search",
+  "ui.minego_ui.clear_shortcut": "Clear shortcut",
+  "ui.minego_ui.decimal.invalid": "Enter a number",
+  "ui.minego_ui.decimal.precision": "Use at most %s decimal places",
+  "ui.minego_ui.decimal.min": "Enter at least %s",
+  "ui.minego_ui.decimal.max": "Enter at most %s",
+  "ui.minego_ui.state.mixed": "Mixed",
+  "ui.minego_ui.edit.undo": "Undo",
+  "ui.minego_ui.edit.redo": "Redo",
+  "ui.minego_ui.edit.cut": "Cut",
+  "ui.minego_ui.edit.copy": "Copy",
+  "ui.minego_ui.edit.paste": "Paste",
+  "ui.minego_ui.edit.all": "Select All",
   "ui.minego_ui.record": "Record shortcut",
   "ui.minego_ui.recording": "Press a key…",
   "ui.minego_ui.clear": "Clear search",
@@ -13,5 +27,8 @@
   "ui.minego_ui.state.date": "Current date",
   "ui.minego_ui.state.time": "Current time",
   "ui.minego_ui.state.item": "Current item",
-  "ui.minego_ui.state.stage": "Current step"
+  "ui.minego_ui.state.stage": "Current step",
+  "ui.minego_ui.state.readonly": "Read only",
+  "ui.minego_ui.state.disabled": "Disabled",
+  "ui.minego_ui.state.position": "%s of %s"
 }

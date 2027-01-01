@@ -11,10 +11,10 @@ import java.util.function.Supplier;
 public final class Button extends Container {
     public Button(Supplier<Component> label, boolean primary) {
         super(Flow.BOX);
-        themedStyle(t -> S.of(S.padding(t.spacing(), t.spacing() * 2.5f), S.radius(8),
-                S.background(primary ? t.accent() : t.surface()), S.textColor(primary ? t.onAccent() : t.text()),
-                S.hover(S.background(primary ? t.accent() : t.hover())),
-                S.pressed(S.background(t.pressed()), S.scale(.98f)), S.focused(S.border(1, t.accent()))));
+        themedStyle(t -> S.of(S.padding(t.spacing(), t.spacing() * 2.5f), S.radius(t.radius()),
+                S.background(primary ? t.accent() : t.surface()), S.textColor(primary ? t.accentText() : t.text()),
+                S.hover(S.background(primary ? t.accentHover() : t.surfaceHover())),
+                S.pressed(S.background(primary ? t.accentPressed() : t.surfacePressed()), S.scale(.98f))));
         focusable(true);
         children(() -> new Text(label));
         semantics(() -> new Semantics(Semantics.Role.BUTTON, label.get(), null, false, !enabled()));

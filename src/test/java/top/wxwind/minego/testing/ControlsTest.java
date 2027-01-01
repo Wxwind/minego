@@ -57,16 +57,16 @@ class ControlsTest {
         }
     }
     @Test void layerStaysAboveLaterContentAndTracksTheme() {
-        var theme = Ui.newSignal(Theme.LIGHT);
+        var theme = Ui.newSignal(Theme.light());
         int[] hits = {0};
         try (var t = new UiTester(() -> {
             Ui.themed(theme::get).children(() -> Ui.overlay(() ->
                     Ui.button("upper").onClick(() -> hits[0]++).key("upper")));
             Ui.button("lower").onClick(() -> hits[0]--);
         },160,100)) {
-            theme.set(Theme.DARK);
+            theme.set(Theme.dark());
             t.frame();
-            assertEquals(Theme.DARK,t.findKey("upper").orElseThrow().theme());
+            assertEquals(Theme.dark(),t.findKey("upper").orElseThrow().theme());
             t.click("upper");
             assertEquals(1,hits[0]);
         }
@@ -97,6 +97,7 @@ class ControlsTest {
                 .label(Component.literal("Token")),220,180)) {
             t.focus("Token");
             t.type("oa");
+            t.key(264,0,0);
             t.key(257,0,0);
             assertEquals(List.of("oak"),list.peek());
             t.click("oak ×");
@@ -123,7 +124,7 @@ class ControlsTest {
         try (var t = new UiTester(() -> Ui.split(px,() -> Ui.text("left"),() -> Ui.text("right"))
                 .minima(20,30).style(S.size(125,80)),125,80)) {
             t.drag(42,30,119,30);
-            assertEquals(90f,px.peek());
+            assertEquals(84f,px.peek()); // 125 minus divider and the 40-unit minimum
         }
     }
     @Test void channelsAndPopup() {

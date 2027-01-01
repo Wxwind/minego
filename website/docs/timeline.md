@@ -45,6 +45,17 @@ Ui.column().style(S.gap(10)).children(() -> {
 | `restart()`、`pause()` | 从头正放、暂停 |
 | `durationNanos()`、`playing()` | 查询总时长与播放状态 |
 
+时间轴的定位和延迟统一用纳秒，`Tween.of` 的持续时间参数仍用毫秒。`label(name)` 标记上一段的结束位置。用 `Timeline.atTime(ns)` 指定绝对位置，`withPrevious(offset)`、`afterPrevious(offset)` 分别相对上一段的起点、终点，负偏移可用于重叠。
+
+```java
+var line = Ui.newTimeline().playback(0, 1, true, 0);
+var panel = line.tween(Tween.of(0, 1, 200));
+line.label("rows", Timeline.withPrevious(80_000_000L));
+var rows = line.tween(Tween.of(0, 1, 120), Timeline.atLabel("rows", 0));
+```
+
+`playback(delay, repeats, alternate, repeatDelay)` 指定起始延迟、额外重复次数、是否往返和轮次间的停留时间。重复次数 -1 表示无限循环。`durationNanos()` 为单轮时长。`seek(ns)` 定位并暂停，`time()`、`progress()` 和 `settled()` 可用于响应式读取，暂停在中间不算播放结束。
+
 ## 逐帧回调
 
 `Ui.onFrame` 创建后即开始运行。回调返回 `true` 继续，返回 `false` 停止。`Frame.nowNanos()` 是当前纳秒时间，`deltaSeconds()` 是距上次回调的秒数。用时间差计算变化量，避免高帧率下动画更快。
@@ -65,3 +76,9 @@ Ui.column().children(() -> {
 ```
 
 `stop()` 暂停回调，`start()` 可再次启动，`running()` 查询状态。需要跟随玩家减少动画设置时，优先用[数值动画](./motion.md)或时间轴。
+
+## 初始暂停与减少动态效果
+
+`Ui.newTimeline(true, false)` 创建初始暂停的时间线，适合用 `seek` 跟随拖动。第二项与 `timeline.nonMotion(true)` 一样，表示轨道不移动画面，可在减少动态效果时继续运行。
+
+`timeline.duration()` 返回轨道末端的时间，单位为纳秒，不包括起播等待和循环间隔。

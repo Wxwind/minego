@@ -38,7 +38,7 @@ public final class Ui {
         String trimmed = name.strip();
         String initial = trimmed.isEmpty() ? "?" : Character.toString(trimmed.codePointAt(0));
         return zStack().themedStyle(t -> S.of(S.size(size,size), S.background(t.accent()),
-                S.textColor(t.onAccent()), S.radius(size/2f), S.clip(true)))
+                S.textColor(t.accentText()), S.radius(size/2f), S.clip(true)))
                 .role(Semantics.Role.IMAGE).label(Component.literal(name)).children(() -> {
                     if (texture == null) text(initial);
                     else image(() -> texture,size,size).style(S.size(size,size));
@@ -49,7 +49,7 @@ public final class Ui {
     public static EditableText editableText(Signal<String> text) { return new EditableText(text); }
     public static Text richText(Supplier<Component> spans) { return text(spans); }
     public static Form form(Runnable content) { return new Form(content); }
-    public static Node field(String name, Runnable content) { return Form.field(name,content); }
+    public static Field field(String name, Runnable content) { return Form.field(name,content); }
     public static NumberField numberInput(Signal<Double> value, double min, double max, double step) {
         return new NumberField(() -> java.math.BigDecimal.valueOf(value.get()).toPlainString(), n -> value.set(n.doubleValue()),
                 java.math.BigDecimal.valueOf(min), java.math.BigDecimal.valueOf(max), java.math.BigDecimal.valueOf(step),false);
@@ -74,12 +74,14 @@ public final class Ui {
     public static Suggestions tokenField(Signal<List<String>> value, Supplier<List<String>> options) {
         return new Suggestions(new Signal<>(""),options,false,value);
     }
-    public static Node multiSelect(Signal<List<String>> value, Supplier<List<String>> options) {
-        return forEach(options, s -> s, s -> Choices.choice(s, () -> value.get().contains(s), () -> {
-            java.util.ArrayList<String> items = new java.util.ArrayList<>(value.peek());
-            if (!items.remove(s)) items.add(s);
-            value.set(List.copyOf(items));
-        }, Semantics.Role.CHECKBOX));
+    public static MultiSelect multiSelect(Signal<List<String>> selected,Supplier<List<String>> options) {
+        return new MultiSelect(selected,options);
+    }
+    public static Node selectNamed(Signal<String> selected,List<String> options,Function<String,String> name) {
+        return selectNamed(selected,() -> options,name);
+    }
+    public static Node selectNamed(Signal<String> selected,Supplier<List<String>> options,Function<String,String> name) {
+        return Choices.selectNamed(selected,options,name);
     }
     public static <T,K> VirtualList<DataViews.Branch<T,K>,K> tree(Supplier<List<T>> roots,
             Function<T,K> key, Function<T,List<T>> children, Signal<java.util.Set<K>> expanded, Consumer<T> render) {
@@ -119,15 +121,107 @@ public final class Ui {
             }
         });
     }
+    public static Node buttonBase() {
+        return row().baseStyle(S.align(Align.CENTER)).focusable(true).role(Semantics.Role.BUTTON).labelFromChildren();
+    }
+    public static Checkbox checkboxBase(Signal<Boolean> checked) { return new Checkbox(checked,null); }
+    public static Checkbox checkboxStateBase(Signal<Checkbox.CheckState> state) { return Checkbox.state(state,null); }
+    public static Node toggleBase(Signal<Boolean> on) {
+        Node node=buttonBase().checked(on::get);
+        return node.onClick(() -> { on.set(!on.peek()); node.setChanged(); });
+    }
+    public static Node switchBase(Signal<Boolean> on) { return toggleBase(on).role(Semantics.Role.SWITCH); }
+    public static <T> Node radioBase(Signal<T> selected,T value) {
+        Node node=buttonBase().role(Semantics.Role.RADIO).checked(() -> java.util.Objects.equals(selected.get(),value));
+        return node.onClick(() -> {
+            if (!java.util.Objects.equals(selected.peek(),value)) { selected.set(value); node.setChanged(); }
+        });
+    }
+    public static Slider sliderBase(Signal<Double> value,DoubleSupplier lo,DoubleSupplier hi,double step) {
+        return sliderBase(value,lo.getAsDouble(),hi.getAsDouble(),step).range(lo,hi);
+    }
+    public static Slider sliderBase(Signal<Double> value,double lo,double hi) { return sliderBase(value,lo,hi,0); }
+    public static Slider sliderBase(Signal<Double> value,double lo,double hi,double step) {
+        return new Slider(value,null,lo,hi,step,true);
+    }
+    public static TextInput textInputBase(Signal<String> value) {
+        TextInput input=new TextInput(value);
+        input.themedStyle(null);
+        return input;
+    }
+    public static TextArea textAreaBase(Signal<String> value) {
+        TextArea input=new TextArea(value);
+        input.themedStyle(null);
+        return input;
+    }
+    public static Suggestions comboboxBase(Signal<String> value,Supplier<List<String>> options,BiConsumer<Node,String> item) {
+        return new Suggestions(value,options,true,null,item);
+    }
+    public static Node collapsibleBase(Signal<Boolean> open,Consumer<Node> trigger,Runnable panel) {
+        return column().children(() -> {
+            Node button=buttonBase().disclosure().expanded(open::get).onClick(() -> open.update(v -> !v));
+            trigger.accept(button);
+            show(open::get,panel);
+        });
+    }
+    public static Node accordionBase(Runnable content) {
+        return column().accordionRoot().children(content);
+    }
+    public static void setTooltipStyle(Attr... attrs) { current().tooltipStyle(S.of(attrs)); }
+    public static Node tooltipBase(Node anchor,Supplier<Component> text,Consumer<Container> render) {
+        return anchor.tooltipBase(text,render);
+    }
+    public static Node menuBase(Signal<Boolean> open,Consumer<Menu> build) {
+        return buttonBase().popoverMenuButton(open,Placement.DEFAULT,m -> { m.unstyled(); build.accept(m); });
+    }
+    public static Node contextMenuBase(Node target,Signal<Boolean> open,Consumer<Menu> build) {
+        return target.contextMenu(open,m -> { m.unstyled(); build.accept(m); });
+    }
+    public static Node contextMenuBase(Node target,Consumer<Menu> build) {
+        return target.contextMenu(m -> { m.unstyled(); build.accept(m); });
+    }
+    public static <T> Node selectBase(Signal<T> value,Supplier<List<T>> options,Function<T,String> label,Consumer<T> render) {
+        return selectBaseOpen(value,newSignal(false),options,label,render);
+    }
+    public static <T> Node selectBaseOpen(Signal<T> value,Signal<Boolean> open,Supplier<List<T>> options,
+                                         Function<T,String> label,Consumer<T> render) {
+        return selectBaseOpen(value,open,options,label,(item,v) -> item.content(c -> render.accept(v)));
+    }
+    public static <T> Node selectBaseOpen(Signal<T> value,Signal<Boolean> open,Supplier<List<T>> options,
+                                         Function<T,String> label,BiConsumer<Menu.Item,T> configure) {
+        Node trigger=buttonBase();
+        return trigger.popoverMenuButton(open,Placement.DEFAULT,m -> {
+            m.unstyled().selectOptions();
+            for (T item : options.get()) configure.accept(m.item(label.apply(item),() -> {
+                if (!java.util.Objects.equals(value.peek(),item)) { value.set(item); trigger.setChanged(); }
+            }).checked(() -> java.util.Objects.equals(item,value.get())),item);
+        });
+    }
+    public static <T> Node selectBaseMultiple(Signal<List<T>> value,Supplier<List<T>> options,
+                                             Function<T,String> label,Consumer<T> render) {
+        Node trigger=buttonBase();
+        return trigger.popoverMenuButton(m -> {
+            m.unstyled().selectOptions();
+            for (T item : options.get()) m.item(label.apply(item),() -> {
+                var selected=new java.util.LinkedHashSet<>(value.peek());
+                if (!selected.remove(item)) selected.add(item);
+                var next=new java.util.ArrayList<T>();
+                for (T v : untrack(options)) if (selected.remove(v)) next.add(v);
+                next.addAll(selected);
+                value.set(List.copyOf(next));
+                trigger.setChanged();
+            }).checked(() -> value.get().contains(item)).keepOpen().content(c -> render.accept(item));
+        });
+    }
     public static Node collapsible(String title, Signal<Boolean> open, Runnable content) {
         return column().children(() -> {
             button(() -> Component.literal((open.get() ? "− " : "+ ") + title)).label(Component.literal(title))
-                    .expanded(open::get).onClick(() -> open.update(v -> !v));
+                    .disclosure().expanded(open::get).onClick(() -> open.update(v -> !v));
             show(open::get, content);
         });
     }
     public static Node accordion(Runnable content) {
-        return column().style(S.gap(2)).focusGroup(Node.Orientation.VERTICAL).children(content);
+        return column().style(S.gap(2)).accordionRoot().children(content);
     }
     public static Node accordionItem(String title, Signal<Boolean> open, Runnable content) {
         return collapsible(title,open,content);
@@ -140,18 +234,75 @@ public final class Ui {
     public static void popover(Node anchor, Signal<Boolean> open, Runnable content) {
         Layers.popup(java.util.Objects.requireNonNull(anchor),open,content);
     }
-    public static void alertDialog(Signal<Boolean> open, String title, String message, Runnable confirm) {
-        dialog(open, () -> {
-            text(title); text(message);
-            row().style(S.gap(4)).children(() -> {
-                button(() -> Component.translatable("gui.cancel")).onClick(() -> open.set(false));
-                button(() -> Component.translatable("gui.ok")).onClick(() -> { open.set(false); confirm.run(); });
+    public static void dialog(Signal<Boolean> open, Consumer<Container> content) {
+        Layers.popup(null,open,Placement.DEFAULT,true,true,(back,panel) -> content.accept(panel));
+    }
+    public static void dialogBase(Signal<Boolean> open,BiConsumer<Container,Container> content) {
+        Layers.popup(null,open,Placement.DEFAULT,false,true,content);
+    }
+    public static <T> void dialogFor(Signal<T> item,BiConsumer<T,Container> content) {
+        Layers.dialogFor(item,content);
+    }
+    public static void popover(Node anchor,Signal<Boolean> open,Placement placement,Consumer<Container> content) {
+        Layers.popup(java.util.Objects.requireNonNull(anchor),open,placement,true,true,(back,panel) -> content.accept(panel));
+    }
+    public static void popoverBase(Node anchor,Signal<Boolean> open,Placement placement,Consumer<Container> content) {
+        Layers.popup(java.util.Objects.requireNonNull(anchor),open,placement,false,true,(back,panel) -> content.accept(panel));
+    }
+    public record AlertButton(Component label,boolean destructive,Runnable onClick) {
+        public AlertButton(String label,boolean destructive,Runnable onClick) {
+            this(Component.literal(label),destructive,onClick);
+        }
+    }
+    public static void alertDialog(Signal<Boolean> open,String title,String message,Runnable confirm) {
+        alertDialog(open,title,message,new AlertButton(Component.translatable("gui.cancel"),false,null),
+                new AlertButton(Component.translatable("gui.ok"),false,confirm));
+    }
+    public static void alertDialog(Signal<Boolean> open,String title,String message,AlertButton... buttons) {
+        alertDialog(open,() -> Component.literal(title),() -> Component.literal(message),buttons);
+    }
+    public static void alertDialog(Signal<Boolean> open,Supplier<Component> title,Supplier<Component> message,AlertButton... buttons) {
+        Layers.popup(null,open,Placement.DEFAULT,true,false,(back,panel) -> {
+            panel.label(title).description(message).style(S.maxWidth(420),S.clip(true));
+            text(title);
+            text(message).hidden(() -> message.get().getString().isEmpty());
+            new AlertActions().children(() -> {
+                int def = -1;
+                for (int i=0;i<buttons.length;i++) if (!buttons[i].destructive()) def=i;
+                if (def<0) panel.tabStop(false).focusRing(false).autoFocus();
+                for (int i=0;i<buttons.length;i++) {
+                    AlertButton spec = buttons[i];
+                    Button action = new Button(spec::label,i==def);
+                    action.baseStyle(S.clip(true));
+                    if (spec.destructive()) action.style(() -> S.of(S.textColor(action.observeTheme().danger())));
+                    if (i==def) action.autoFocus();
+                    action.onClick(() -> {
+                        open.set(false);
+                        if (spec.onClick()!=null) spec.onClick().run();
+                    });
+                }
             });
         });
     }
-    public static ToastViewport toastViewport() {
+    public static ToastViewport toastViewport() { return viewport(null); }
+    public static ToastViewport toastViewportBase(Consumer<ToastViewport.Parts> render) {
+        return viewport(java.util.Objects.requireNonNull(render));
+    }
+    public static void toast(String text) { toastViewport().show(text); }
+    public static void toastAction(String text,String label,Runnable action) {
+        toastViewport().show(Component.literal(text),8000,label,action);
+    }
+    public static String addToast(ToastViewport.Toast toast) { return toastViewport().add(toast); }
+    public static void closeToast(String id) {
+        ToastViewport v=current().toasts();
+        if (v!=null) v.dismiss(id);
+    }
+    private static ToastViewport viewport(Consumer<ToastViewport.Parts> render) {
+        UiRuntime rt=current();
+        if (rt.toasts()!=null) return rt.toasts();
         ToastViewport[] ref = new ToastViewport[1];
-        Container layer = overlay(() -> ref[0] = new ToastViewport());
+        Container layer = overlay(() -> ref[0] = new ToastViewport(render));
+        rt.toasts(ref[0]);
         layer.style(S.width(top.wxwind.minego.style.Length.FILL),
                 S.height(top.wxwind.minego.style.Length.FILL), S.align(Align.END), S.padding(6));
         return ref[0];
@@ -165,8 +316,10 @@ public final class Ui {
     public static SearchField searchField(Signal<String> query) { return new SearchField(query); }
     public static Node select(Signal<String> value, List<String> options) { return select(value, () -> options); }
     public static Node select(Signal<String> value, Supplier<List<String>> options) { return Choices.select(value, options); }
-    public static Node segmented(Signal<Integer> index, String... labels) { return Choices.bar(index, Semantics.Role.RADIO, labels); }
-    public static Node tabs(Signal<Integer> index, String... labels) { return Choices.bar(index, Semantics.Role.TAB, labels); }
+    public static ChoiceBar segmented(Signal<Integer> index, String... labels) { return Choices.bar(index, Semantics.Role.RADIO, labels); }
+    public static ChoiceBar tabsBase(Signal<Integer> index) { return new ChoiceBar(index,Semantics.Role.TAB).unstyled(); }
+    public static ChoiceBar segmentedBase(Signal<Integer> index) { return new ChoiceBar(index,Semantics.Role.RADIO).unstyled(); }
+    public static ChoiceBar tabs(Signal<Integer> index, String... labels) { return Choices.bar(index, Semantics.Role.TAB, labels); }
     public static Node tabPanels(Signal<Integer> index, Runnable... panels) {
         return dynamicOn(index::get, i -> { if (i >= 0 && i < panels.length) panels[i].run(); });
     }
@@ -226,7 +379,7 @@ public final class Ui {
     public static Icon icon(ResourceLocation mask, int resolution) { return icon(Icon.texture(mask, resolution)); }
     public static Theme theme() {
         Node parent = UiRuntime.current().parent();
-        return parent == null ? Theme.LIGHT : parent.theme();
+        return parent == null ? Theme.light() : parent.theme();
     }
     public static Container themed(Theme theme) { return themed(() -> theme); }
     public static Container themed(Supplier<Theme> theme) {
@@ -265,6 +418,8 @@ public final class Ui {
                                                             : v)
                                             .toArray())));
     }
+    public static Image image(Supplier<Svg> svg) { return new Image(svg); }
+    public static Image image(Svg svg) { return new Image(svg); }
     public static Image image(Supplier<ResourceLocation> value, int textureWidth, int textureHeight) {
         return new Image(value, textureWidth, textureHeight);
     }
@@ -288,6 +443,9 @@ public final class Ui {
     }
     public static Badge badge(Supplier<Component> value) {
         return new Badge(value);
+    }
+    public static Checkbox checkboxState(Signal<Checkbox.CheckState> state,String label) {
+        return Checkbox.state(state,label);
     }
     public static Checkbox checkbox(Signal<Boolean> value, String label) {
         return new Checkbox(value, label);
@@ -362,10 +520,36 @@ public final class Ui {
         owner().own(loop);
         return loop;
     }
+    public static Keyframes keyframes(List<Keyframe> frames,Keyframes.Options options) {
+        return owner().own(new Keyframes(frames,options));
+    }
+    public static Keyframes keyframes(List<Keyframe> frames,int repeat,boolean alternate,long delayNanos,boolean nonMotion) {
+        return owner().own(new Keyframes(frames,repeat,alternate,delayNanos,nonMotion));
+    }
     public static Keyframes keyframes(List<Keyframe> frames, boolean repeat, boolean alternate) {
         Keyframes value = new Keyframes(frames, repeat, alternate);
         owner().own(value);
         return value;
+    }
+    public static AnimatedColor newAnimatedColor(int argb,Animation animation) {
+        return owner().own(new AnimatedColor(argb,animation));
+    }
+    public static AnimatedColor animateColorTo(Supplier<Integer> target,Animation animation) {
+        AnimatedColor color=newAnimatedColor(untrack(target),animation);
+        new Binding<>(owner(),target,color::set);
+        return color;
+    }
+    public static float project(float value,float velocity) { return value+.499f*velocity; }
+    public static float rubberband(float value,float low,float high,float dimension) {
+        float edge=Math.clamp(value,low,high);
+        if (dimension<=0 || value==edge) return edge;
+        float over=value-edge;
+        return edge+Math.copySign((1-1/(Math.abs(over)*.55f/dimension+1))*dimension,over);
+    }
+    public static Timeline newTimeline(boolean paused,boolean nonMotion) {
+        Timeline timeline=newTimeline();
+        if (paused) timeline.pause();
+        return timeline.nonMotion(nonMotion);
     }
     public static Timeline newTimeline() {
         Timeline value = new Timeline();
@@ -375,6 +559,7 @@ public final class Ui {
     public static void motionPreference(MotionPreference value) {
         UiRuntime.current().motionPreference(value);
     }
+    public static void blur() { current().blur(); }
     public static UiRuntime current() {
         return UiRuntime.current();
     }

@@ -17,6 +17,7 @@ public final class DragDrop {
     static final class Hooks {
         top.wxwind.minego.style.Style look;
         Supplier<?> source;
+        Supplier<String> label;
         Consumer<Boolean> dragging;
         Consumer<Point> missed;
         float distance = 4;
@@ -44,7 +45,7 @@ public final class DragDrop {
     }
     private Target target(Node node, Point p) {
         if (!node.interactive() || !node.withinClip(p.x(), p.y())) return null;
-        List<Node> children = node.children();
+        List<Node> children = node.paintOrder();
         for (int i = children.size() - 1; i >= 0; --i) {
             Target child = target(children.get(i), p);
             if (child != null) return child;
@@ -122,7 +123,9 @@ public final class DragDrop {
         context.pushOpacity(look != null && look.opacity() != null ? 1 : .75f);
         try {
             pose.translate(at.x() - from.x(), at.y() - from.y(), 0);
-            source.paintDrag(context, look);
+            String label=source.dragHooks().label==null?null:source.dragHooks().label.get();
+            if (label==null || label.isBlank()) source.paintDrag(context,look);
+            else context.graphics().drawString(context.font(),label,(int)from.x(),(int)from.y(),source.theme().text(),true);
         } finally {
             context.popOpacity();
             pose.popPose();

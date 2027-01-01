@@ -4,10 +4,15 @@ import com.mojang.math.Axis;
 import net.minecraft.network.chat.Component;
 import top.wxwind.minego.layout.*;
 import top.wxwind.minego.motion.StyleAnimator;
+import top.wxwind.minego.motion.AnimatedFloat;
+import top.wxwind.minego.motion.Animation;
+import top.wxwind.minego.motion.Animations;
+import top.wxwind.minego.Ui;
 import top.wxwind.minego.reactive.Binding;
 import top.wxwind.minego.reactive.Readable;
 import top.wxwind.minego.reactive.Signal;
 import top.wxwind.minego.widget.ScrollView;
+import top.wxwind.minego.widget.Placement;
 import top.wxwind.minego.render.PaintContext;
 import top.wxwind.minego.runtime.Cleanup;
 import top.wxwind.minego.runtime.Owner;
@@ -72,6 +77,15 @@ public class Node {
         if (selection == null) selection = new TextSelection(this);
         return this;
     }
+    public Node copyData(Function<List<TextSelection.Part>,String> format) {
+        selectable();
+        selection.format=format;
+        return this;
+    }
+    public String copyText() {
+        TextSelection owner=selectionOwner();
+        return owner==null?"":owner.copyText();
+    }
     public Node unselectable() {
         excludeSelection = true;
         if (selection != null) selection.clear();
@@ -102,7 +116,26 @@ public class Node {
         for (Node n = this; n != null; n = n.parent) if (!n.highlights.isEmpty()) return n.highlights;
         return List.of();
     }
-    private Consumer<Menu> contextMenu, buttonMenu;
+    private Consumer<Menu> contextMenu;
+    private Signal<Boolean> contextOpen;
+    private Point contextPoint;
+    public Node contextMenu(Signal<Boolean> open,Consumer<Menu> build) {
+        contextMenu=build;
+        contextOpen=open;
+        new Binding<>(owner,open::get,on -> {
+            if (!on || open!=contextOpen) return;
+            if (!interactive()) { open.set(false); return; }
+            Rect bounds=screenBounds();
+            Point at=contextPoint==null?new Point(bounds.x(),bounds.bottom()):contextPoint;
+            contextPoint=null;
+            Menu menu=new Menu(this,null,open);
+            menu.builder=build;
+            menu.keys=true;
+            runtime.openMenu(this,menu,at);
+        });
+        return this;
+    }
+    private Signal<Boolean> menuOpen;
     private Consumer<Point> menuPress;
     private boolean modal;
     private java.util.Map<Long, Runnable> shortcuts;
@@ -112,7 +145,7 @@ public class Node {
         return this;
     }
     public Node topModal() {
-        if (!visible || !enabled || ignore || !valid()) return null;
+        if (!visible || invisible() || !enabled || ignore || !valid()) return null;
         for (int i = children.size() - 1; i >= 0; i--) {
             Node found = children.get(i).topModal();
             if (found != null) return found;
@@ -123,7 +156,11 @@ public class Node {
     private Direction direction = Direction.INHERIT;
     private Float baseline;
     private Align snapAlign;
-    public Node direction(Direction value) { direction = Objects.requireNonNull(value); relayout(); return this; }
+    public Node direction(Direction value) { direction = Objects.requireNonNull(value); refreshDirection(); relayout(); return this; }
+    private void refreshDirection() {
+        resolveStyle();
+        for (Node child:children) if (child.direction==Direction.INHERIT) child.refreshDirection();
+    }
     public boolean rtl() {
         for (Node n = this; n != null; n = n.parent)
             if (n.direction != Direction.INHERIT) return n.direction == Direction.RTL;
@@ -157,23 +194,66 @@ public class Node {
     public Node contextMenu(Consumer<Menu> build) { contextMenu = build; return this; }
     public Node popoverMenu(Consumer<Menu> build) { return contextMenu(build); }
     public Node popoverMenuButton(Consumer<Menu> build) {
-        buttonMenu = build;
-        return onClick(() -> {
-            Rect r = screenBounds();
-            showMenu(new Point(r.x(), r.bottom()), false, buttonMenu);
+        return popoverMenuButton(new Signal<>(false),Placement.DEFAULT,build);
+    }
+    public boolean popoverMenuOpen() { return menuOpen!=null && menuOpen.get(); }
+    public Node popoverMenuButton(Signal<Boolean> open,Placement place,Consumer<Menu> build) {
+        menuOpen=open;
+        expanded(open::get);
+        boolean[] last={false}, keyboardOpen={false};
+        onPointer(e -> {
+            if (e.kind()==PointerKind.PRESS && e.button()==0) {
+                pressTaken=true;
+                open.set(true);
+            }
         });
+        onKey(e -> {
+            if (e.modifiers()!=0 || e.key()!=264 && e.key()!=265) return false;
+            keyboardOpen[0]=true;
+            last[0]=e.key()==265;
+            open.set(true);
+            return true;
+        });
+        onClick(() -> {
+            keyboardOpen[0]=runtime.keyboardInput();
+            open.set(!open.peek());
+        });
+        new Binding<>(owner,open::get,on -> {
+            if (!on) return;
+            if (!interactive()) { open.set(false); return; }
+            Menu menu=new Menu(this,place,open);
+            menu.last=last[0];
+            last[0]=false;
+            menu.builder=build;
+            menu.keys=keyboardOpen[0];
+            keyboardOpen[0]=false;
+            Rect r=screenBounds();
+            runtime.openMenu(this,menu,new Point(r.x(),r.bottom()));
+        });
+        return this;
     }
     public Node onMenuPress(Consumer<Point> fn) {
         menuPress = menuPress == null ? fn : menuPress.andThen(fn);
         return this;
     }
-    public boolean openMenu(Point at, boolean pointer) { return showMenu(at, pointer, contextMenu); }
+    public boolean editsText() {
+        return this instanceof top.wxwind.minego.widget.TextEditor<?> || selection!=null && !excludeSelection;
+    }
+    public boolean openMenu(Point at, boolean pointer) {
+        Consumer<Menu> build=contextMenu;
+        if (editsText() && interactive()) {
+            focus(true);
+            if (build==null) build=Menu::editItems;
+        }
+        return showMenu(at,pointer,build);
+    }
     private boolean showMenu(Point at, boolean pointer, Consumer<Menu> build) {
         if (build == null || !interactive()) return false;
         if (pointer && menuPress != null) menuPress.accept(at);
-        Menu menu = new Menu();
-        build.accept(menu);
-        if (menu.empty() || !valid()) return false;
+        if (contextOpen!=null) { contextPoint=at; contextOpen.set(true); return true; }
+        Menu menu = new Menu(this,null,null);
+        menu.builder=build;
+        menu.keys=true;
         runtime.openMenu(this, menu, at);
         return true;
     }
@@ -182,6 +262,97 @@ public class Node {
     public boolean pressTaken() { return pressTaken; }
     protected final void takePress() { pressTaken = true; }
     protected final void inViewScope(Runnable action) { runtime.resume(owner, action); }
+    public static final class DraggableOptions {
+        public Orientation axis=Orientation.BOTH;
+        public Rect bounds;
+        public boolean rigid;
+        public UnaryOperator<Point> snap;
+        public Animation animation=Animations.SMOOTH;
+        public Signal<Boolean> dragging;
+        public Consumer<Point> onDragEnd,onSettle;
+        public Signal<Point> shown;
+    }
+    public Node draggable(Signal<Point> offset,DraggableOptions options) {
+        Rect limit=options.bounds;
+        if (limit!=null && (limit.width()<0 || limit.height()<0))
+            throw new IllegalArgumentException("Negative drag bounds");
+        var x=owner.own(new AnimatedFloat(offset.peek().x(),options.animation));
+        var y=owner.own(new AnimatedFloat(offset.peek().y(),options.animation));
+        class Drag implements Consumer<PointerEvent> {
+            Point from,initial;
+            boolean moving,pending;
+            final top.wxwind.minego.motion.AnimationEngine clock=top.wxwind.minego.motion.AnimationEngine.current();
+            long lastMove;
+            Rect viewport() {
+                Node root=Node.this;
+                while (root.parent!=null) root=root.parent;
+                return root.bounds();
+            }
+            Point constrain(Point p,boolean held) {
+                if (limit==null) return p;
+                if (held && !options.rigid) return new Point(
+                        Ui.rubberband(p.x(),limit.x(),limit.right(),viewport().width()),
+                        Ui.rubberband(p.y(),limit.y(),limit.bottom(),viewport().height()));
+                return new Point(Math.clamp(p.x(),limit.x(),limit.right()),Math.clamp(p.y(),limit.y(),limit.bottom()));
+            }
+            void target(Point p) {
+                if (moving) return;
+                Point next=constrain(p,false);
+                x.set(next.x());
+                y.set(next.y());
+            }
+            @Override public void accept(PointerEvent e) {
+                if (e.button()!=0) return;
+                if (e.kind()==PointerKind.PRESS) {
+                    from=e.window();
+                    initial=new Point(x.peek(),y.peek());
+                } else if (from!=null && e.kind()==PointerKind.MOVE) {
+                    float dx=options.axis==Orientation.VERTICAL?0:e.window().x()-from.x();
+                    float dy=options.axis==Orientation.HORIZONTAL?0:e.window().y()-from.y();
+                    if (!moving && dx==0 && dy==0) return;
+                    pressTaken=moving=true;
+                    pending=false;
+                    if (options.dragging!=null) options.dragging.set(true);
+                    Point held=constrain(new Point(initial.x()+dx,initial.y()+dy),true);
+                    lastMove=clock.now();
+                    x.jump(held.x());
+                    y.jump(held.y());
+                    offset.set(held);
+                } else if (from!=null) {
+                    from=null;
+                    if (!moving) return;
+                    moving=false;
+                    Point velocity=clock.now()-lastMove>100000000L?new Point(0,0):new Point(x.velocity(),y.velocity());
+                    Point goal=new Point(x.peek(),y.peek());
+                    if (options.snap!=null && e.kind()==PointerKind.RELEASE)
+                        goal=options.snap.apply(constrain(new Point(Ui.project(goal.x(),velocity.x()),
+                                Ui.project(goal.y(),velocity.y())),false));
+                    goal=constrain(goal,false);
+                    if (options.dragging!=null) options.dragging.set(false);
+                    if (options.onDragEnd!=null) options.onDragEnd.accept(velocity);
+                    pending=true;
+                    offset.set(goal);
+                    target(goal);
+                    settled();
+                }
+            }
+            void settled() {
+                if (pending && x.settled().peek() && y.settled().peek()) {
+                    pending=false;
+                    if (options.onSettle!=null) options.onSettle.accept(new Point(x.peek(),y.peek()));
+                }
+            }
+        }
+        var drag=new Drag();
+        new Binding<>(owner,offset::get,drag::target);
+        new Binding<>(owner,() -> new Point(x.get(),y.get()),p -> {
+            dragOffset=p;
+            if (options.shown!=null) options.shown.set(p);
+            mark(Dirty.PAINT | Dirty.INPUT);
+        });
+        new Binding<>(owner,() -> x.settled().get() && y.settled().get(),rest -> { if (rest) drag.settled(); });
+        return onPointer(drag);
+    }
     public Node draggable(Signal<Point> offset) { return draggable(offset, Orientation.BOTH, null, null); }
     public Node draggable(Signal<Point> offset, Orientation axes, Rect limit, UnaryOperator<Point> snap) {
         new Binding<>(owner, offset::get, p -> {
@@ -260,8 +431,14 @@ public class Node {
         return this;
     }
     public Node tooltipTruncated() { tip().onlyTruncated = true; return this; }
-    public Node tooltipAtPointer() { tip().anchor = Tooltip.Anchor.POINTER; return this; }
-    public Node tooltipFollowsPointer() { tip().anchor = Tooltip.Anchor.FOLLOW; return this; }
+    public Node tooltipBase(Supplier<Component> text,Consumer<Container> render) {
+        tip().render=render;
+        return tooltip(text);
+    }
+    public Node tooltipAtPointer() { return tooltipAtPointer(Orientation.BOTH); }
+    public Node tooltipAtPointer(Orientation axes) { tip().axes=axes; tip().anchor=Tooltip.Anchor.POINTER; return this; }
+    public Node tooltipFollowsPointer() { return tooltipFollowsPointer(Orientation.BOTH); }
+    public Node tooltipFollowsPointer(Orientation axes) { tip().axes=axes; tip().anchor=Tooltip.Anchor.FOLLOW; return this; }
     public Node tooltipPlacement(Tooltip.Side side, Align align, float offset) {
         tip().side = Objects.requireNonNull(side);
         tip().align = Objects.requireNonNull(align);
@@ -269,13 +446,8 @@ public class Node {
         return this;
     }
     public Tooltip tooltipOptions() { return tooltip; }
-    public Node tooltipHit(double x, double y) {
-        if (!visible || ignore || !valid() || clipsChildren() && !localContains(x, y)) return null;
-        for (int i = children.size() - 1; i >= 0; --i) {
-            Node hit = children.get(i).tooltipHit(x, y);
-            if (hit != null) return hit;
-        }
-        return !pass && (tooltip != null || acceptsPointer()) && localContains(x, y) ? this : null;
+    public Node tooltipHit(double x,double y) {
+        return pick(x,y,false,true);
     }
     private Signal<Boolean> cut;
     public Readable<Boolean> truncated() {
@@ -292,6 +464,7 @@ public class Node {
     }
     private DragDrop.Hooks drag;
     int inputModifiers() { return runtime.modifiers(); }
+    public Node dragLabel(Supplier<String> fn) { dragConfig().label=fn; return this; }
     public Node dragLook(Attr... attrs) { dragConfig().look = S.of(attrs); return this; }
     void paintDrag(PaintContext context, Style look) {
         Style saved = resolved;
@@ -349,7 +522,7 @@ public class Node {
             if (!child.styleGroup) child.updateGroupChildren();
         }
     }
-    private boolean dimDisabled;
+    private boolean dimDisabled = true;
     private boolean debug;
     public Node debug() { debug = true; repaint(); return this; }
     public interface Placer {
@@ -373,8 +546,8 @@ public class Node {
     }
     public Node childExit(Supplier<Style> target) { childExit = target; return this; }
     private boolean keepFocus, ring = true;
-    private float ringOffset = 1;
-    private int ringColor = 0xff7f9b62;
+    private Float ringOffset;
+    private Integer ringColor;
     private Consumer<Boolean> focusBinding;
     public Node keepFocus() { keepFocus = true; return this; }
     public boolean keepsFocus() {
@@ -538,7 +711,7 @@ public class Node {
         if (handlers != null && handlers.leave != null) handlers.leave.run();
     }
     public void collectPressObservers(Node hit, double x, double y, List<Runnable> observers) {
-        if (!visible || !enabled || ignore || life != Life.MOUNTED) return;
+        if (!visible || invisible() || !enabled || ignore || life != Life.MOUNTED) return;
         if (handlers != null && (handlers.inside != null || handlers.outside != null)) {
             boolean inside = hit == null ? withinClip(x, y) && localContains(x, y) : hit.attachedTo(this);
             Runnable fn = inside ? handlers.inside : handlers.outside;
@@ -569,6 +742,16 @@ public class Node {
     public Node parent() {
         return parent;
     }
+    // Stable sort for drawing and picking only. Layout and keyboard order stay unchanged.
+    List<Node> paintOrder() {
+        for (Node n:children) if (n.resolved.zIndex()!=null && n.resolved.zIndex()!=0) {
+            var sorted=new ArrayList<>(children);
+            sorted.sort(java.util.Comparator.comparing((Node child) -> child.windowLayer)
+                    .thenComparingInt(child -> child.resolved.zIndex()==null?0:child.resolved.zIndex()));
+            return sorted;
+        }
+        return children;
+    }
     public List<Node> children() {
         return List.copyOf(children);
     }
@@ -585,24 +768,32 @@ public class Node {
     public Node drawOver(BiConsumer<PaintContext, Rect> fn) { handlers().drawOver = fn; repaint(); return this; }
     public void scrollIntoView() { scrollIntoView(null, false); }
     public void scrollIntoView(Align align, boolean nearest) {
-        reveal(null, align, nearest);
+        reveal(null, align, nearest,null);
     }
-    public void reveal(Rect local) { reveal(Objects.requireNonNull(local), null, false); }
-    private void reveal(Rect local, Align align, boolean nearest) {
+    public void scrollIntoView(Align align,boolean nearest,Animation motion) {
+        reveal(null,align,nearest,motion);
+    }
+    public void reveal(Rect local) { reveal(Objects.requireNonNull(local), null, false,null); }
+    private void reveal(Rect local, Align align, boolean nearest, Animation motion) {
         if (!valid()) return;
         Node root = this;
         while (root.parent != null) root = root.parent;
         if ((root.dirty & (Dirty.MEASURE | Dirty.LAYOUT)) != 0) {
-            runtime.afterLayout(() -> revealNow(local, align, nearest));
-        } else revealNow(local, align, nearest);
+            runtime.afterLayout(() -> revealNow(local, align, nearest,motion));
+        } else revealNow(local, align, nearest,motion);
     }
-    private void revealNow(Rect local, Align align, boolean nearest) {
+    private void revealNow(Rect local, Align align, boolean nearest, Animation motion) {
         if (!valid()) return;
         Rect r = local == null ? bounds : new Rect(bounds.x() + local.x(), bounds.y() + local.y(),
                 local.width(), local.height());
         for (Node n = parent; n != null; n = n.parent) {
-            if (n instanceof ScrollView scroll) {
-                r = scroll.revealRect(r, align);
+            if (n instanceof Container scroll && (scroll instanceof ScrollView ||
+                    scroll.style().overflow()==Style.Overflow.SCROLL_X || scroll.style().overflow()==Style.Overflow.SCROLL_Y ||
+                    scroll.style().overflow()==Style.Overflow.SCROLL)) {
+                Align placement=align;
+                if (n==parent && local==null && snapAlign!=null && n instanceof ScrollView v && v.snapsChildren())
+                    placement=snapAlign;
+                r=scroll.revealRect(r,placement,motion);
                 if (nearest) break;
             }
         }
@@ -648,11 +839,11 @@ public class Node {
             return result;
         });
     }
-    private Rect visiblePart(Rect box, Insets margin) {
-        if (!visible || !valid() || parent == null) return Rect.ZERO;
+    protected final Rect visiblePart(Rect box, Insets margin) {
+        if (!visible || invisible() || !valid() || parent == null) return Rect.ZERO;
         float x = box.x(), y = box.y(), right = box.right(), bottom = box.bottom();
         for (Node n = parent; n != null; n = n.parent) {
-            if (!n.visible || !n.valid()) return Rect.ZERO;
+            if (!n.visible || n.invisible() || !n.valid()) return Rect.ZERO;
             if (n.parent != null && !n.clipsChildren()) continue;
             Rect clip = n.screenBounds();
             x = Math.max(x, clip.x() - margin.left());
@@ -675,6 +866,7 @@ public class Node {
     public boolean disposed() {
         return life == Life.DISPOSED;
     }
+    public boolean invisible() { return Boolean.TRUE.equals(resolved.invisible()); }
     public boolean visible() {
         return visible;
     }
@@ -715,6 +907,28 @@ public class Node {
         return this;
     }
     public Object key() { return automationKey; }
+    public Node accessHidden(boolean value) { access().hidden=value; return this; }
+    public boolean accessHidden() {
+        for (Node n=this;n!=null;n=n.parent) if (n.invisible() || n.access!=null && n.access.hidden) return true;
+        return false;
+    }
+    public Node accessDisabled(boolean value) { access().disabled=value; return this; }
+    public Node accessMixed(boolean value) { access().mixed=value; return this; }
+    public boolean accessMixed() { return access!=null && access.mixed; }
+    public Node accessSelected(boolean value) { access().selected=value; return this; }
+    public Node readOnly(boolean value) { access().readOnly=value; return this; }
+    public Node activeDescendant(Node node) {
+        if (node!=null && node.runtime!=runtime) throw new IllegalArgumentException("Different view");
+        access().active=node;
+        return this;
+    }
+    public Node activeDescendant() {
+        Node n=access==null?null:access.active;
+        return n!=null && n.valid() && n.visible() && !n.accessHidden()?n:null;
+    }
+    public Node labelledBy(Node node) { access().labelledBy=node; return this; }
+    public Node keyShortcuts(Component keys) { access().shortcuts=keys; return this; }
+    public Node positionInSet(int index,int size) { access().position=index; access.size=size; return this; }
     public Node busy(boolean value) { access().busy = value; return this; }
     public Node busy(Supplier<Boolean> value) { new Binding<>(owner, value, this::busy); return this; }
     public Node expanded(boolean value) { access().expanded = value; return this; }
@@ -731,10 +945,61 @@ public class Node {
     public Node invalid(boolean value) { access().invalid = value; repaint(); return this; }
     public Node invalid(Supplier<Boolean> value) { new Binding<>(owner, value, this::invalid); return this; }
     public boolean invalid() { return access != null && access.invalid(); }
+    protected void validationMessage(Component message) { access().validation = message; repaint(); }
     public Node error(Component message) { access().error = message; repaint(); return this; }
     public Node error(Supplier<Component> message) { new Binding<>(owner, message, this::error); return this; }
+    public Node describedBy(Node node) { access().descriptions.add(node); return this; }
     public Node errorMessage(Node message) { access().message = message; return this; }
-    Component accessLabel() { return label == null ? semantics.label() : label; }
+    private boolean inferLabel,accordion,disclosure;
+    public Node labelFromChildren() { inferLabel=true; return this; }
+    private void collectLabels(List<String> names) {
+        for (Node child:children()) if (child.visible() && child.valid() && !child.accessHidden()) {
+            Component text=child.accessLabel();
+            if (text!=null && !text.getString().isBlank()) names.add(text.getString());
+            else child.collectLabels(names);
+        }
+    }
+    Component accessLabel() {
+        if (accessHidden()) return null;
+        if (access!=null && access.labelledBy!=null && access.labelledBy.valid() && !access.resolving) {
+            access.resolving=true;
+            try {
+                Component name=access.labelledBy.accessLabel();
+                if (name!=null) return name;
+            } finally { access.resolving=false; }
+        }
+        if (label!=null || !inferLabel) return label==null?semantics.label():label;
+        List<String> names=new ArrayList<>();
+        collectLabels(names);
+        return Component.literal(String.join(" ",names));
+    }
+    public Node accordionRoot() { accordion=true; return this; }
+    private void disclosures(List<Node> buttons) {
+        for (Node child:children()) if (child.interactive() && !child.accordion) {
+            if (child.disclosure) buttons.add(child); else child.disclosures(buttons);
+        }
+    }
+    public Node disclosure() {
+        disclosure=true;
+        return onKey(e -> {
+            if (e.modifiers()!=0 || e.key()!=264 && e.key()!=265 && e.key()!=268 && e.key()!=269) return false;
+            Node group=parent;
+            while (group!=null && !group.accordion) group=group.parent;
+            if (group==null) return false;
+            List<Node> buttons=new ArrayList<>();
+            group.disclosures(buttons);
+            int i=buttons.indexOf(this);
+            if (i<0) return false;
+            int next=switch(e.key()) {
+                case 268 -> 0;
+                case 269 -> buttons.size()-1;
+                case 264 -> Math.min(i+1,buttons.size()-1);
+                default -> Math.max(0,i-1);
+            };
+            buttons.get(next).focus();
+            return true;
+        });
+    }
     private Semantics.Role role;
     private boolean reportsChecked;
     public Node label(Component value) { label = value; return this; }
@@ -751,9 +1016,11 @@ public class Node {
     public Semantics semantics() {
         if (access == null && role == null && label == null && description == null && !reportsChecked && enabled) return semantics;
         Component detail = description == null ? semantics.description() : description;
+        if (detail==null && tooltip!=null && tooltip.text!=null && !tooltip.text.equals(accessLabel())) detail=tooltip.text;
         return new Semantics(role == null ? semantics.role() : role, accessLabel(),
                 access == null ? detail : access.describe(detail),
-                reportsChecked ? checked : semantics.selected(), !enabled || semantics.disabled());
+                access!=null && access.selected!=null?access.selected:reportsChecked ? checked : semantics.selected(),
+                !enabled || semantics.disabled() || access!=null && access.disabled);
     }
     public Node semantics(Supplier<Semantics> value) {
         new Binding<>(owner, value,
@@ -761,7 +1028,26 @@ public class Node {
         return this;
     }
     private Style defaults;
-    private Theme localTheme;
+    private Theme localTheme, inactiveTheme;
+    private boolean selectionStyle;
+    protected Point localPointer() { return toLayout(runtime.pointerX(), runtime.pointerY()); }
+
+    /** Only drawing follows window activation. Application code keeps its configured palette. */
+    public Theme drawnTheme() {
+        if (runtime.windowActive()) return theme();
+        for (Node n = this; n != null; n = n.parent) {
+            if (n.localTheme != null || n.parent == null) {
+                if (n.inactiveTheme == null) n.inactiveTheme = n.theme().inactive();
+                return n.inactiveTheme;
+            }
+        }
+        return theme();
+    }
+    public void refreshAppearance() {
+        if (themedDefaults != null || selectionStyle) resolveStyle();
+        for (Node child : children) child.refreshAppearance();
+        repaint();
+    }
     private Function<Theme, Style> themedDefaults;
     private Align alignSelf, justifySelf;
     private boolean spacer;
@@ -773,10 +1059,10 @@ public class Node {
     boolean flexibleSpace() { return spacer; }
     public Theme theme() {
         for (Node n = this; n != null; n = n.parent) if (n.localTheme != null) return n.localTheme;
-        return Theme.LIGHT;
+        return Theme.light();
     }
     public Node themeScope(Supplier<Theme> source) {
-        new Binding<>(owner, source, t -> { localTheme = t; refreshTheme(); });
+        new Binding<>(owner, source, t -> { localTheme = t; inactiveTheme = null; refreshTheme(); });
         return this;
     }
     public Node themedStyle(Function<Theme, Style> fn) {
@@ -791,16 +1077,40 @@ public class Node {
     }
     private void refreshTheme() {
         if (observedTheme != null) observedTheme.set(theme());
-        if (themedDefaults != null) resolveStyle();
+        if (themedDefaults != null || selectionStyle || defaults != null) resolveStyle();
         for (Node child : children) if (child.localTheme == null) child.refreshTheme();
         mark(Dirty.ALL);
+    }
+    protected <V> V inherited(Function<Style,V> property,V fallback) {
+        for (Node n=this;n!=null;n=n.parent) {
+            V value=property.apply(n.resolved);
+            if (value!=null) return value;
+        }
+        return fallback;
+    }
+    protected float textOffset(float available,float width) {
+        Align alignment=inherited(Style::textAlign,Align.START);
+        float spare=available-width;
+        if (alignment==Align.CENTER) return spare/2;
+        return (alignment==Align.END)!=rtl()?spare:0;
+    }
+    protected Component styledText(Component text) {
+        Boolean bold=inherited(Style::bold,null),italic=inherited(Style::italic,null);
+        Boolean underline=inherited(Style::underline,null),strike=inherited(Style::strikethrough,null);
+        if (bold==null && italic==null && underline==null && strike==null) return text;
+        var base=net.minecraft.network.chat.Style.EMPTY;
+        if (bold!=null) base=base.withBold(bold);
+        if (italic!=null) base=base.withItalic(italic);
+        if (underline!=null) base=base.withUnderlined(underline);
+        if (strike!=null) base=base.withStrikethrough(strike);
+        return Component.empty().withStyle(base).append(text);
     }
     public float inheritedFontSize() {
         for (Node n = this; n != null; n = n.parent) {
             if (n.resolved.fontSize() != null) return n.resolved.fontSize();
             if (n.localTheme != null) return n.localTheme.fontSize();
         }
-        return Theme.LIGHT.fontSize();
+        return Theme.light().fontSize();
     }
     public int inheritedTextColor() {
         for (Node n = this; n != null; n = n.parent) {
@@ -856,7 +1166,8 @@ public class Node {
     public Node disabled(boolean value) { return disabled(() -> value); }
     public Node selected(boolean value) { return selected(() -> value); }
     public Node selected(Supplier<Boolean> value) {
-        return baseStyle(S.checked(S.background(0xFF78945C), S.textColor(0xFFFFFFFF))).checked(value);
+        selectionStyle = true;
+        return checked(value);
     }
     public Node checked(boolean value) { return checked(() -> value); }
     public Node checked(Supplier<Boolean> value) {
@@ -873,7 +1184,7 @@ public class Node {
         return this;
     }
     public boolean focusable() {
-        return focusable && visible && enabled && life == Life.MOUNTED;
+        return focusable && visible && !invisible() && enabled && life == Life.MOUNTED;
     }
     public Node onClick(Runnable value) {
         click = value;
@@ -1044,14 +1355,20 @@ public class Node {
         Style s = resolved;
         Insets p = s.padding() == null ? Insets.ZERO : s.padding();
         float maxW = constraints.maxWidth(), maxH = constraints.maxHeight();
+        if (s.maxWidth()!=null) maxW=Math.min(maxW,s.maxWidth());
+        if (s.maxHeight()!=null) maxH=Math.min(maxH,s.maxHeight());
         if (s.width() != null)
-            maxW = Math.min(maxW, resolveLength(s.width(), maxW, maxW));
+            maxW = Math.min(maxW, resolveLength(s.width(), constraints.maxWidth(), maxW));
         if (s.height() != null)
-            maxH = Math.min(maxH, resolveLength(s.height(), maxH, maxH));
+            maxH = Math.min(maxH, resolveLength(s.height(), constraints.maxHeight(), maxH));
         Size intrinsic = placer != null ? placer.contentSize() : measureContent(
                 Constraints.loose(Math.max(0, maxW - p.horizontal()), Math.max(0, maxH - p.vertical())));
         float w = resolveLength(s.width(), constraints.maxWidth(), intrinsic.width() + p.horizontal()),
               h = resolveLength(s.height(), constraints.maxHeight(), intrinsic.height() + p.vertical());
+        if (s.aspectRatio()!=null && s.aspectRatio()>0) {
+            if (s.width()!=null && s.height()==null) h=w/s.aspectRatio();
+            else if (s.height()!=null && s.width()==null) w=h*s.aspectRatio();
+        }
         if (s.minWidth() != null)
             w = Math.max(w, s.minWidth());
         if (s.maxWidth() != null)
@@ -1072,7 +1389,12 @@ public class Node {
     }
     public void arrangeOuter(Rect outer) {
         Insets m = resolved.margin() == null ? Insets.ZERO : resolved.margin();
-        arrange(new Rect(outer.x() + m.left(), outer.y() + m.top(), Math.max(0, outer.width() - m.horizontal()),
+        float dx=0,dy=0;
+        if (resolved.position()!=Style.Position.ABSOLUTE) {
+            dx=resolved.left()!=null?resolved.left():resolved.right()!=null?-resolved.right():0;
+            dy=resolved.top()!=null?resolved.top():resolved.bottom()!=null?-resolved.bottom():0;
+        }
+        arrange(new Rect(outer.x()+dx + m.left(), outer.y()+dy + m.top(), Math.max(0, outer.width() - m.horizontal()),
                 Math.max(0, outer.height() - m.vertical())));
     }
     protected Size measureContent(Constraints constraints) {
@@ -1110,7 +1432,7 @@ public class Node {
         }
     }
     public final void paint(PaintContext context) {
-        if (!visible || life == Life.DISPOSED)
+        if (!visible || invisible() || life == Life.DISPOSED)
             return;
         paintWithLayers(context, exitLayers.size() - 1);
     }
@@ -1131,7 +1453,8 @@ public class Node {
         }
         pushTransform(context, bounds, pose());
         float alpha = resolved.opacity() == null ? 1 : resolved.opacity();
-        context.pushOpacity(dimDisabled && !selfEnabled ? alpha * .5f : alpha);
+        if (!selfEnabled && dimDisabled && !theme().disableAutoDimming()) alpha *= theme().disabledOpacity();
+        context.pushOpacity(alpha);
         try {
             if (context.opacity() <= 0)
                 return;
@@ -1141,13 +1464,13 @@ public class Node {
             if (clipped)
                 context.pushClip(screenBounds());
             try {
-                for (Node child : children) child.paint(context);
+                for (Node child : paintOrder()) child.paint(context);
             } finally {
                 if (clipped)
                     context.popClip();
             }
             paintOverlay(context);
-            if (invalid()) context.border(bounds, 0, 0xffcf493e, 1, resolved.radius() == null ? 0 : resolved.radius());
+            if (invalid()) context.border(bounds, 0, theme().danger(), 1, resolved.radius() == null ? 0 : resolved.radius());
             if (debug) {
                 Insets p = resolved.padding() == null ? Insets.ZERO : resolved.padding();
                 Insets m = resolved.margin() == null ? Insets.ZERO : resolved.margin();
@@ -1160,10 +1483,13 @@ public class Node {
             }
             if (handlers != null && handlers.drawOver != null) handlers.drawOver.accept(context, bounds);
             if (ring && focusVisible()) {
-                float d = ringOffset;
+                Theme palette = theme();
+                float width = palette.focusRingWidth();
+                float d = (ringOffset == null ? palette.focusRingOffset() : ringOffset) + width;
                 context.border(new Rect(bounds.x() - d, bounds.y() - d,
                         Math.max(0, bounds.width() + 2 * d), Math.max(0, bounds.height() + 2 * d)),
-                        0, ringColor, 1, Math.max(0, (resolved.radius() == null ? 0 : resolved.radius()) + d));
+                        0, ringColor == null ? palette.focus() : ringColor, width,
+                        resolved.radius() == null || resolved.radius() <= 0 ? 0 : Math.max(0, resolved.radius() + d));
             }
             dirty &= ~Dirty.PAINT;
         } finally {
@@ -1183,7 +1509,7 @@ public class Node {
     }
     public boolean interactive() {
         for (Node n = this; n != null; n = n.parent)
-            if (!n.visible || !n.enabled || n.ignore || n.life != Life.MOUNTED)
+            if (!n.visible || n.invisible() || !n.enabled || n.ignore || n.life != Life.MOUNTED)
                 return false;
         return true;
     }
@@ -1231,27 +1557,47 @@ public class Node {
     }
     public Node hoverHit(double x, double y) { return hit(x, y, true); }
     protected boolean overlayHit(double x, double y) { return false; }
-    private Node hit(double x, double y, boolean hover) {
-        if (!visible || !enabled || ignore || life != Life.MOUNTED)
-            return null;
-        if (clipsChildren() && !screenBounds().contains(x, y))
-            return null;
-        if (!pass && overlayHit(x, y)) return this;
-        for (int i = children.size() - 1; i >= 0; i--) {
-            Node hit = children.get(i).hit(x, y, hover);
-            if (hit != null)
-                return hit;
+    private Node hit(double x,double y,boolean hover) {
+        return pick(x,y,hover,false);
+    }
+    private double hitDistance(double x,double y) {
+        if (resolved.hitEdges()==null && (resolved.hitSlop()==null || resolved.hitSlop()<=0)) return 0;
+        Point p=toLayout(x,y);
+        double dx=Math.max(0,Math.max(bounds.x()-p.x(),p.x()-bounds.right()));
+        double dy=Math.max(0,Math.max(bounds.y()-p.y(),p.y()-bounds.bottom()));
+        return dx*dx+dy*dy;
+    }
+    private Node pick(double x,double y,boolean hover,boolean tip) {
+        if (!visible || invisible() || !tip && !enabled || ignore || !valid()) return null;
+        // A clip constrains descendants, never the control's own extended hit area.
+        Node best=null;
+        double distance=Double.POSITIVE_INFINITY;
+        if (!clipsChildren() || screenBounds().contains(x,y)) {
+            if (!tip && !pass && overlayHit(x,y)) return this;
+            var ordered=paintOrder();
+            for (int i=ordered.size()-1;i>=0;i--) {
+                Node candidate=ordered.get(i).pick(x,y,hover,tip);
+                if (candidate==null) continue;
+                double d=candidate.hitDistance(x,y);
+                if (d==0) return candidate;
+                if (d<distance) {
+                    best=candidate;
+                    distance=d;
+                }
+            }
         }
-        boolean watches = hover && (styleGroup || handlers != null && (handlers.hover != null || handlers.move != null));
-        return !pass && (acceptsPointer() || watches) && localContains(x, y) ? this : null;
+        if (best!=null) return best;
+        boolean watches=hover && (styleGroup || handlers!=null && (handlers.hover!=null || handlers.move!=null));
+        return !pass && (acceptsPointer() || watches || tip && tooltip!=null) && localContains(x,y)?this:null;
     }
     public Node scrollHit(double x, double y) {
-        if (!visible || !enabled || ignore || life != Life.MOUNTED)
+        if (!visible || invisible() || !enabled || ignore || life != Life.MOUNTED)
             return null;
         if (clipsChildren() && !screenBounds().contains(x, y))
             return null;
-        for (int i = children.size() - 1; i >= 0; i--) {
-            Node hit = children.get(i).scrollHit(x, y);
+        var ordered=paintOrder();
+        for (int i = ordered.size() - 1; i >= 0; i--) {
+            Node hit = ordered.get(i).scrollHit(x, y);
             if (hit != null)
                 return hit;
         }
@@ -1279,7 +1625,9 @@ public class Node {
     }
     public boolean localContains(double x, double y) {
         Point point = toLayout(x, y);
-        return bounds.contains(point.x(), point.y()) && (handlers == null || handlers.hit == null
+        Insets slop=resolved.hitInsets(resolved.hitEdges()!=null && rtl());
+        return point.x()>=bounds.x()-Math.max(0,slop.left()) && point.x()<bounds.right()+Math.max(0,slop.right())
+                && point.y()>=bounds.y()-Math.max(0,slop.top()) && point.y()<bounds.bottom()+Math.max(0,slop.bottom()) && (handlers == null || handlers.hit == null
                 || handlers.hit.contains(point.x(), point.y(), bounds));
     }
     public Rect screenBounds() {
@@ -1377,8 +1725,12 @@ public class Node {
         for (Node n = this; n != null; n = n.parent)
             if (n.life != Life.MOUNTED)
                 return;
-        Style composed = defaults == null ? base : defaults.merge(base);
-        if (themedDefaults != null) composed = themedDefaults.apply(theme()).merge(composed);
+        Style composed = defaults == null ? base : defaults.spaced(theme().spacing() / 4).merge(base);
+        if (selectionStyle) {
+            Theme palette = drawnTheme();
+            composed = S.of(S.checked(S.background(palette.accent()), S.textColor(palette.accentText()))).merge(composed);
+        }
+        if (themedDefaults != null) composed = themedDefaults.apply(drawnTheme()).merge(composed);
         Style next = composed.interaction(hovered, pressed, focused, enabled, checked);
         if (groupHover != null || groupPressed != null || groupFocused != null) {
             for (Node n = parent; n != null; n = n.parent) {
@@ -1389,13 +1741,14 @@ public class Node {
                 break;
             }
         }
-        animator.retarget(next);
+        animator.retarget(next.directional(rtl()));
     }
     private void present(Style value) {
         Style old = resolved;
         resolved = value;
+        if (invisible() && !Boolean.TRUE.equals(old.invisible())) runtime.removing(this);
         if (old.transition() != value.transition()) runtime.trackMatch(this, transitionMatch() != null);
-        clip = Boolean.TRUE.equals(value.clip());
+        clip = Boolean.TRUE.equals(value.clip()) || value.overflow()!=null && value.overflow()!=Style.Overflow.VISIBLE;
         int flags = Dirty.PAINT | Dirty.INPUT;
         if (!Objects.equals(old.width(), value.width()) || !Objects.equals(old.height(), value.height())
                 || !Objects.equals(old.minWidth(), value.minWidth())
@@ -1404,7 +1757,55 @@ public class Node {
                 || !Objects.equals(old.maxHeight(), value.maxHeight())
                 || !Objects.equals(old.padding(), value.padding()) || !Objects.equals(old.margin(), value.margin())
                 || !Objects.equals(old.gap(), value.gap()) || !Objects.equals(old.columns(), value.columns())
+                || !Objects.equals(old.gapX(),value.gapX())
+                || !Objects.equals(old.gapY(),value.gapY())
+                || !Objects.equals(old.grow(),value.grow())
+                || !Objects.equals(old.shrink(),value.shrink())
+                || !Objects.equals(old.columnSpan(),value.columnSpan())
+                || !Objects.equals(old.rowSpan(),value.rowSpan())
+                || !Objects.equals(old.tracks(),value.tracks())
+                || !Objects.equals(old.aspectRatio(),value.aspectRatio())
+                || !Objects.equals(old.left(),value.left())
+                || !Objects.equals(old.right(),value.right())
+                || !Objects.equals(old.top(),value.top())
+                || !Objects.equals(old.bottom(),value.bottom())
+                || !Objects.equals(old.hitSlop(),value.hitSlop())
+                || !Objects.equals(old.lineHeight(),value.lineHeight())
+                || !Objects.equals(old.fixedLineHeight(),value.fixedLineHeight())
+                || !Objects.equals(old.letterSpacing(),value.letterSpacing())
+                || !Objects.equals(old.baselineShift(),value.baselineShift())
+                || !Objects.equals(old.caretWidth(),value.caretWidth())
+                || !Objects.equals(old.order(),value.order())
+                || !Objects.equals(old.rowStart(),value.rowStart())
+                || !Objects.equals(old.columnStart(),value.columnStart())
+                || !Objects.equals(old.maxLines(),value.maxLines())
+                || !Objects.equals(old.tabSize(),value.tabSize())
+                || !Objects.equals(old.caretColor(),value.caretColor())
+                || !Objects.equals(old.placeholderColor(),value.placeholderColor())
+                || !Objects.equals(old.selectionColor(),value.selectionColor())
+                || !Objects.equals(old.wrap(),value.wrap())
+                || !Objects.equals(old.reverse(),value.reverse())
+                || !Objects.equals(old.autoFit(),value.autoFit())
+                || !Objects.equals(old.noWrap(),value.noWrap())
+                || !Objects.equals(old.breakAll(),value.breakAll())
+                || !Objects.equals(old.basis(),value.basis())
+                || !Objects.equals(old.repeatTrack(),value.repeatTrack())
+                || !Objects.equals(old.justifyItems(),value.justifyItems())
+                || !Objects.equals(old.alignContent(),value.alignContent())
+                || !Objects.equals(old.rows(),value.rows())
+                || !Objects.equals(old.autoRows(),value.autoRows())
+                || !Objects.equals(old.autoColumns(),value.autoColumns())
+                || !Objects.equals(old.autoFlow(),value.autoFlow())
+                || !Objects.equals(old.position(),value.position())
+                || !Objects.equals(old.overflow(),value.overflow())
+
+
                 || old.align() != value.align() || old.justify() != value.justify()
+                || !Objects.equals(old.singleLine(),value.singleLine())
+                || !Objects.equals(old.ellipsis(),value.ellipsis())
+                || !Objects.equals(old.wrapReverse(),value.wrapReverse())
+                || !Objects.equals(old.bold(),value.bold())
+                || !Objects.equals(old.italic(),value.italic())
                 || !Objects.equals(old.fontSize(), value.fontSize()))
             flags |= Dirty.MEASURE | Dirty.LAYOUT;
         mark(flags);
@@ -1455,7 +1856,7 @@ public class Node {
             case FILL, FR -> available;
             case PX -> length.value();
             case PERCENT -> available * length.value();
-            case AUTO -> intrinsic;
+            case AUTO, MIN_CONTENT -> intrinsic;
         };
     }
     public void close() {

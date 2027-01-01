@@ -14,35 +14,30 @@ public final class Choices {
     private Choices() {}
     public static Node choice(String label, Supplier<Boolean> active, Runnable choose, Semantics.Role role) {
         Node n = Ui.button(label).checked(active).role(role);
-        n.themedStyle(t -> S.of(S.padding(t.spacing(), t.spacing()*2), S.radius(4),
-                S.background(t.surface()), S.textColor(t.text()), S.hover(S.background(t.hover())),
-                S.checked(S.background(t.accent()), S.textColor(t.onAccent()))));
+        n.themedStyle(t -> S.of(S.padding(t.spacing(), t.spacing()*2), S.radius(t.radiusBy(-2)),
+                role == Semantics.Role.RADIO || role == Semantics.Role.CHECKBOX ? S.border(1, t.borderStrong()) : null,
+                S.background(t.surface()), S.textColor(t.text()), S.hover(S.background(t.surfaceHover())),
+                S.checked(S.background(t.accent()), S.textColor(t.accentText()))));
         return n.onClick(() -> { choose.run(); n.setChanged(); });
     }
-    public static Node bar(Signal<Integer> selected, Semantics.Role role, String... labels) {
-        Container row = Ui.row();
-        row.style(S.gap(2)).focusGroup(Node.Orientation.HORIZONTAL).children(() -> {
-            for (int j = 0; j < labels.length; j++) {
-                int index = j;
-                Node n = choice(labels[j], () -> selected.get() == index, () -> {
-                    if (selected.peek() != index) { selected.set(index); row.setChanged(); }
-                }, role);
-                n.onFocus(on -> {
-                    if (on && n.focusVisible() && selected.peek() != index) {
-                        selected.set(index);
-                        row.setChanged();
-                    }
-                });
-            }
-        });
-        return row;
+    public static ChoiceBar bar(Signal<Integer> selected, Semantics.Role role, String... labels) {
+        ChoiceBar bar = new ChoiceBar(selected,role);
+        for (String label : labels) bar.item(label,() -> Ui.text(label));
+        return bar;
     }
     public static Node select(Signal<String> selected, Supplier<List<String>> options) {
-        Node button = Ui.button(() -> Component.literal(selected.get() == null ? "" : selected.get()));
+        return selectNamed(selected,options,Function.identity());
+    }
+    public static Node selectNamed(Signal<String> selected,Supplier<List<String>> options,Function<String,String> name) {
+        Supplier<Component> label=() -> Component.literal(selected.get()==null ? "" : name.apply(selected.get()));
+        Node button=Ui.button(label).value(label);
         return button.popoverMenuButton(m -> {
-            for (String option : options.get()) m.item(option, () -> {
-                if (!Objects.equals(option, selected.peek())) { selected.set(option); button.setChanged(); }
-            });
+            m.selectOptions();
+            for (String option : new LinkedHashSet<>(options.get())) {
+                m.item(name.apply(option),() -> {
+                    if (!Objects.equals(option,selected.peek())) { selected.set(option); button.setChanged(); }
+                }).id(option).checked(() -> Objects.equals(option,selected.get()));
+            }
         });
     }
     public static Node toggle(Signal<Boolean> value, String label, boolean switchLook) {
@@ -54,8 +49,8 @@ public final class Choices {
             Ui.canvas((n,c) -> {
                 Rect r = n.bounds();
                 boolean on = value.peek();
-                c.fill(r, on ? n.theme().accent() : n.theme().border(), 6);
-                c.fill(new Rect(r.x() + (on ? 12 : 2), r.y()+2, 8, 8), 0xffffffff, 4);
+                c.fill(r, on ? n.drawnTheme().accent() : n.theme().border(), 6);
+                c.fill(new Rect(r.x() + (on ? 12 : 2), r.y()+2, 8, 8), n.theme().accentText(), 4);
             }).style(S.size(22,12));
             Ui.text(label);
         });
@@ -73,7 +68,7 @@ public final class Choices {
                 Node n = choice("★", () -> value.get() == star, choose, Semantics.Role.RADIO)
                         .label(Component.literal(star + " / " + max));
                 n.style(() -> S.of(S.background(0), S.textColor(value.get() >= star
-                        ? n.observeTheme().accent() : n.observeTheme().muted()),
+                        ? n.observeTheme().accent() : n.observeTheme().textMuted()),
                         S.checked(S.background(0), S.textColor(n.observeTheme().accent()))))
                         .onFocus(on -> { if (on && n.focusVisible()) choose.run(); });
             }

@@ -14,13 +14,40 @@ public final class TextSelection {
     private final Signal<List<Part>> parts = new Signal<>(List.of());
     private final Signal<Boolean> selecting = new Signal<>(false);
     private Cursor anchor;
+    private List<Text> selectedRows=List.of();
+    private List<String> originals=List.of();
+    private Cursor first,last;
+    private void refresh() {
+        if (first==null) return;
+        boolean changed=false;
+        for (int i=0;i<selectedRows.size();i++) {
+            Text text=selectedRows.get(i);
+            if (!text.valid() || !text.attachedTo(root) || !text.interactive()) { clear(); return; }
+            String now=text.value().getString(),old=originals.get(i);
+            if (!now.startsWith(old)) { clear(); return; }
+            changed|=!now.equals(old);
+        }
+        if (changed) set(selectedRows,first,last);
+    }
+    java.util.function.Function<List<Part>,String> format;
+    String copyText() {
+        var selected=parts.peek();
+        if (selected.isEmpty()) return "";
+        return format==null?String.join("\n",selected.stream().map(Part::text).toList()):
+                Objects.requireNonNullElse(format.apply(selected),"");
+    }
     TextSelection(Node root) {
         this.root = root;
+        root.watchLayout(this::refresh);
         root.focusable(true).onPointer(this::pointer).onKey(this::key);
     }
     public List<Part> parts() { return parts.get(); }
     public boolean selecting() { return selecting.get(); }
-    void clear() { anchor = null; selecting.set(false); parts.set(List.of()); }
+    void clear() {
+        first=last=null;
+        selectedRows=List.of();
+        originals=List.of();
+        anchor = null; selecting.set(false); parts.set(List.of()); }
     private void collect(Node node, List<Text> rows) {
         if (!node.interactive() || node.excludedFromSelection()) return;
         if (node != root && node.focusable()) return;
@@ -38,7 +65,7 @@ public final class TextSelection {
             float d = dx * dx + dy * dy;
             if (d < distance) {
                 distance = d;
-                result = new Cursor(i, text.indexAt(local.x()));
+                result = new Cursor(i, text.indexAt(local.x(),local.y()));
             }
         }
         return result;
@@ -54,6 +81,10 @@ public final class TextSelection {
             int end = i == b.row ? Math.min(b.index, s.length()) : s.length();
             if (start < end) out.add(new Part(text.id(), start, end, s.substring(start, end)));
         }
+        selectedRows=List.copyOf(rows.subList(a.row,b.row+1));
+        originals=selectedRows.stream().map(text -> text.value().getString()).toList();
+        first=new Cursor(0,a.index);
+        last=new Cursor(b.row-a.row,Math.min(b.index,originals.getLast().length()));
         parts.set(List.copyOf(out));
     }
     private void pointer(Node.PointerEvent e) {
@@ -70,17 +101,21 @@ public final class TextSelection {
         if (e.kind() == Node.PointerKind.RELEASE) { selecting.set(false); anchor = null; }
     }
     private boolean key(Node.KeyEvent event) {
-        if (event.modifiers() != 2 || !root.focused()) return false;
-        if (event.key() == 65) {
+        if (event.modifiers()!=2 && event.modifiers()!=8 || !root.focused()) return false;
+        return command(event.key());
+    }
+    boolean command(int key) {
+        if (key==65) {
             List<Text> rows = new ArrayList<>();
             collect(root, rows);
             if (rows.isEmpty()) return false;
             set(rows, new Cursor(0, 0), new Cursor(rows.size() - 1, Integer.MAX_VALUE));
             return true;
         }
-        if (event.key() != 67 || parts.peek().isEmpty()) return false;
+        if (key!=67 || parts.peek().isEmpty()) return false;
+        String content=copyText();
         Minecraft client = Minecraft.getInstance();
-        if (client != null) client.keyboardHandler.setClipboard(String.join("\n", parts.peek().stream().map(Part::text).toList()));
+        if (client != null) client.keyboardHandler.setClipboard(content);
         return true;
     }
 }

@@ -133,7 +133,7 @@ final class FloatTrack {
     }
 
     // MyGo ui/motion.go solveSpring, with critical, under- and over-damping.
-    private void solveSpring(SpringOptions s, double dt) {
+    void solveSpring(SpringOptions s, double dt) {
         double x = value - target, v = velocity;
         double w2 = (double) s.stiffness() / s.mass(), a = s.damping() / (2d * s.mass());
         double d = a * a - w2;

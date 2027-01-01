@@ -8,6 +8,7 @@ import top.wxwind.minego.style.Style;
 import top.wxwind.minego.style.S;
 import top.wxwind.minego.style.Length;
 import top.wxwind.minego.widget.ScrollView;
+import top.wxwind.minego.widget.Layers;
 import top.wxwind.minego.node.*;
 import top.wxwind.minego.render.PaintContext;
 import top.wxwind.minego.runtime.Disposable;
@@ -23,7 +24,8 @@ import java.util.HashMap;
 public final class UiView implements Disposable {
     private final UiRuntime runtime = new UiRuntime();
     private final Container root;
-    private Node modal, menuLayer, menuAnchor;
+    private Node modal, menuLayer, menuAnchor, editingAnchor;
+    private Menu activeMenu;
     private record LayerFocus(Node layer, Node previous) {}
     private final java.util.Deque<LayerFocus> restore = new java.util.ArrayDeque<>();
     private Node inputRoot() { return modal == null ? root : modal; }
@@ -32,6 +34,10 @@ public final class UiView implements Disposable {
         if (menuLayer != null && (!menuLayer.valid() || !menuAnchor.interactive() || !menuAnchor.attachedTo(root))) {
             Node stale = menuLayer;
             menuLayer = menuAnchor = null;
+            if (editingAnchor!=null && (!editingAnchor.interactive() || !editingAnchor.attachedTo(root)))
+                editingAnchor.focused(false);
+            editingAnchor=null;
+            activeMenu=null;
             stale.close();
         }
         Node next = runtime.hasModals() ? root.topModal() : null;
@@ -50,14 +56,17 @@ public final class UiView implements Disposable {
         if (saved != null && saved.attachedTo(inputRoot()) && saved.interactive() && saved.focusable()) focus(saved);
         else {
             focus(null);
-            if (next != null) moveFocus(true);
+            if (next != null && !(next instanceof Layers.Backdrop back && back.anchored())
+                    && !(next==menuLayer && activeMenu.startsUnfocused())) moveFocus(true);
         }
     }
     private void openMenu(Node anchor, Menu menu, Point at) {
         if (menuLayer != null) menuLayer.close();
+        activeMenu=menu;
         menuAnchor = anchor;
+        if (anchor==focused && anchor.editsText()) editingAnchor=anchor;
         runtime.children(root, () -> {
-            menuLayer = Ui.box().style(S.width(Length.FILL), S.height(Length.FILL)).themeScope(anchor::theme).modal();
+            menuLayer = Ui.box().style(S.width(Length.FILL), S.height(Length.FILL)).themeScope(anchor::observeTheme).modal();
             try { menu.mount(menuLayer, at); }
             catch (RuntimeException | Error ex) { menuLayer.close(); throw ex; }
         });
@@ -134,7 +143,12 @@ public final class UiView implements Disposable {
         if (Double.isFinite(pointerX)) runtime.handler(() -> updateHover(pointerX, pointerY));
         boolean keys = focused != null && focused.focusVisible();
         Node tip = keys ? focused : Double.isFinite(pointerX) ? inputRoot().tooltipHit(pointerX, pointerY) : null;
-        tips.update(tip, keys, pointerX, pointerY, runtime.now());
+        if (drag.active() || captured != null || width <= 10 || height <= 8) {
+            tips.dismiss(runtime.now());
+        } else {
+            tips.update(tip, keys, pointerX, pointerY, runtime.now());
+        }
+        tips.layout(runtime,root,width,height);
     }
     private void arrangeRoot() {
         if ((root.dirty() & (Dirty.MEASURE | Dirty.LAYOUT)) != 0) {
@@ -157,7 +171,25 @@ public final class UiView implements Disposable {
         resized = true;
         root.mark(Dirty.ALL);
     }
+    public void blur() { runtime.blur(); }
+    /** Losing the window cancels gestures, but preserves keyboard focus for the return. */
+    public void windowActive(boolean active) {
+        if (active==runtime.windowActive()) return;
+        runtime.handler(() -> {
+            runtime.windowActive(active);
+            if (active) return;
+            drag.finish(null,0,0);
+            cancelCapture();
+            if (keyboard!=null) {
+                Node held=keyboard;
+                keyboard=null;
+                held.pressed(false);
+            }
+            runtime.modifiers(0);
+        });
+    }
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        windowActive(Minecraft.getInstance().isWindowActive());
         pointerX = mouseX;
         pointerY = mouseY;
         headlessFrame();
@@ -170,6 +202,7 @@ public final class UiView implements Disposable {
     public void mouseMoved(double x, double y) {
         runtime.handler(() -> {
             runtime.keyboardInput(false);
+            if (x != pointerX || y != pointerY) tips.pointerMoved(runtime.now());
             updateHover(x, y);
             if (captured == null && !drag.active())
                 for (Node n = hovered; n != null; n = inputParent(n)) n.dispatchMove(x, y);
@@ -178,21 +211,36 @@ public final class UiView implements Disposable {
     public Component narration() {
         validateInteraction();
         Node value = focused != null ? focused : hovered;
-        if (value == null || value.semantics().label() == null)
+        if (value!=null && !value.accessHidden()) {
+            Node active=value.activeDescendant();
+            if (active!=null && active.attachedTo(inputRoot()) && active.semantics().label()!=null) value=active;
+        }
+        if (value == null || value.accessHidden() || value.semantics().label() == null)
             return null;
         Semantics s = value.semantics();
         Component result = s.description() == null
                 ? s.label()
                 : Component.empty().append(s.label()).append(". ").append(s.description());
-        if (s.role() == Semantics.Role.CHECKBOX)
+        if (s.role() == Semantics.Role.CHECKBOX && !value.accessMixed() && !(value instanceof top.wxwind.minego.widget.Checkbox box && box.mixed()))
             result = Component.empty().append(result).append(". ").append(
                     Component.translatable(s.selected() ? "options.on" : "options.off"));
         return result;
     }
     public boolean mouseClicked(double x, double y, int button) {
+        if (menuLayer!=null && modal==menuLayer && menuLayer.hit(x,y)==menuLayer) {
+            boolean consume=activeMenu.swallowOutside() || menuAnchor.screenBounds().contains(x,y);
+            runtime.handler(menuLayer::close);
+            runtime.handler(this::syncModal);
+            if (consume) return true;
+        }
+        while (modal instanceof Layers.Backdrop back && back.outside(x,y)) {
+            boolean consumed = event(() -> back.dismissOutside(x,y));
+            runtime.handler(this::syncModal);
+            if (consumed || modal==back) return true;
+        }
         return event(() -> {
             if (drag.active()) return true;
-            tips.dismiss();
+            tips.dismiss(runtime.now());
             runtime.keyboardInput(false);
             updateHover(x, y);
             Node target = inputRoot().hit(x, y);
@@ -274,18 +322,20 @@ public final class UiView implements Disposable {
             for (Node n = hit; n != null; n = inputParent(n))
                 if (n.dispatchScroll(x, y, sx * 18, -sy * 18)) return true;
             for (Node n = hit; n != null; n = inputParent(n))
-                if (!n.passesPointer() && n.scroll(x, y, sx, sy))
+                if (!n.passesPointer() && n.scroll(x, y, sx, sy)) {
+                    tips.scrolled(n, runtime.now());
                     return true;
+                }
             return modal != null;
         });
     }
     public boolean keyPressed(int key, int scan, int modifiers) {
         return event(() -> {
-            runtime.keyboardInput(true);
             if (key == 256 && tooltip() != null) {
-                tips.dismiss();
-                return true;
+                tips.dismiss(runtime.now());
+                if (modal == null) return true;
             }
+            runtime.keyboardInput(true);
             if (key == 256 && drag.active()) {
                 drag.finish(null, 0, 0);
                 return true;
@@ -296,7 +346,7 @@ public final class UiView implements Disposable {
             if (focused != null && focused.dispatchKey(input, false)) return true;
             boolean editor = focused instanceof top.wxwind.minego.widget.TextInput
                     || focused instanceof top.wxwind.minego.widget.TextArea;
-            if (focused != null && key != 258 && focused.keyPressed(key, scan, modifiers)) return true;
+            if (focused != null && (editor || key != 258) && focused.keyPressed(key, scan, modifiers)) return true;
             if (!editor || key == 258 || (modifiers & 6) != 0 || key >= 290)
                 for (Node n = focused == null ? null : inputParent(focused); n != null; n = inputParent(n))
                     if (n.dispatchKey(input, false)) return true;
@@ -305,14 +355,20 @@ public final class UiView implements Disposable {
                 if (contextMenu(focused, new Point(box.x(), box.bottom()), false)) return true;
             }
             if (modal != null && modal.runShortcut(modifiers, key)) return true;
+            if (modal!=null && modal==menuLayer && modifiers==0 && focused==null && activeMenu.initialKey(key)) return true;
             if (key == 258 && (modifiers & ~1) == 0) {
+                if (modal!=null && modal==menuLayer && activeMenu.isSelect()) {
+                    menuLayer.close();
+                    syncModal();
+                }
                 moveFocus((modifiers & 1) == 0);
                 return true;
             }
             // MyGo scrollkeys.go reserves navigation for a focused editor.
             // Vanilla also defers printable characters to charTyped.
             if (editor) {
-                if (key == 257 || key == 335)
+                if ((key == 257 || key == 335) && (focused instanceof top.wxwind.minego.widget.TextArea
+                        ? modifiers == 2 || modifiers == 8 : modifiers == 0))
                     for (Node n = inputParent(focused); n != null; n = inputParent(n))
                         if (n instanceof top.wxwind.minego.widget.Form form) {
                             form.submit();
@@ -366,7 +422,8 @@ public final class UiView implements Disposable {
     public boolean charTyped(char c, int modifiers) {
         return event(() -> {
             validateInteraction();
-            if (focused != null) focused.observe(Node.InputKind.TEXT, null, String.valueOf(c));
+            if (focused != null && !(focused instanceof top.wxwind.minego.widget.TextInput input && input.password()))
+                focused.observe(Node.InputKind.TEXT, null, String.valueOf(c));
             return focused != null && focused.charTyped(c, modifiers);
         });
     }
@@ -377,6 +434,7 @@ public final class UiView implements Disposable {
     private void updateHover(double x, double y) {
         pointerX = x;
         pointerY = y;
+        runtime.pointer(x, y);
         setHover(inputRoot().hoverHit(x, y));
     }
     // Keep the previous ancestry because the same hovered leaf can move between parents.
@@ -414,6 +472,8 @@ public final class UiView implements Disposable {
         }
         Node prior = focused;
         focused = next;
+        // Keep the editing selection while keyboard events are routed to its menu.
+        if (prior!=null && prior==editingAnchor && modal==menuLayer && menuLayer!=null) return;
         if (prior != null) prior.focused(false);
         for (Node n = prior; n != null && (next == null || !next.attachedTo(n)); n = n.parent())
             n.dispatchFocusLeave();
@@ -497,6 +557,7 @@ public final class UiView implements Disposable {
     }
 
     private void releaseSubtree(Node subtree) {
+        tips.removed(subtree, runtime.now());
         drag.removed(subtree);
         if (hovered != null && hovered.attachedTo(subtree)) {
             setHover(null);
@@ -532,6 +593,7 @@ public final class UiView implements Disposable {
         matches.clear();
         hovered = captured = keyboard = focused = null;
         modal = menuLayer = menuAnchor = null;
+        activeMenu=null;
         restore.clear();
         cleanup.finish();
     }

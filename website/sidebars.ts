@@ -4,7 +4,7 @@ const sidebars: SidebarsConfig = {
   guide: [
     'intro',
     {type: 'category', label: '快速入门', collapsed: false, items: ['installation', 'getting-started']},
-    {type: 'category', label: '核心概念', collapsed: false, items: ['screen', 'reactivity', 'flow', 'layout', 'nodes']},
+    {type: 'category', label: '核心概念', collapsed: false, items: ['screen', 'reactivity', 'flow', 'layout', 'theme', 'nodes']},
     {
       type: 'category', label: '组件参考', collapsed: false,
       items: [

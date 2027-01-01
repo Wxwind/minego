@@ -40,18 +40,18 @@ class ComponentTest {
         }
     }
     @Test void scopeRethemesWithoutRemount() {
-        var theme = Ui.newSignal(Theme.DARK);
+        var theme = Ui.newSignal(Theme.dark());
         try (var t = new UiTester(() -> Ui.row().children(() -> {
             Ui.themed(theme::get).style(S.width(100)).children(() -> {
                 a = Ui.icon((context, rect, color) -> {});
                 b = Ui.divider();
             });
-            c = Ui.themed(Theme.LIGHT);
+            c = Ui.themed(Theme.light());
         }),220,100)) {
             long id = a.id();
-            assertEquals(Theme.DARK.text(),a.inheritedTextColor());
-            assertEquals(Theme.DARK.border(),b.style().background());
-            theme.set(Theme.LIGHT.metrics(20,5));
+            assertEquals(Theme.dark().text(),a.inheritedTextColor());
+            assertEquals(Theme.dark().border(),b.style().background());
+            theme.set(Theme.light().fontSize(20).spacing(5));
             t.frame();
             assertEquals(id,a.id());
             assertEquals(new Rect(40,0,20,20),a.bounds());
@@ -106,7 +106,7 @@ class ComponentTest {
         var data = Ui.newSignal(java.util.stream.IntStream.range(0,10000).boxed().toList());
         var selection = Ui.newSignal(-1);
         try (var t = new UiTester(() -> {
-            list = Ui.list(data::get, v -> v, v -> Ui.text("#"+v)).rowHeight(20).select(selection);
+            list = Ui.list(data::get, v -> v, v -> Ui.text("#"+v)).rowHeight(20).overscan(1).select(selection);
             list.style(S.size(160,100));
         },180,130)) {
             assertEquals(6,list.mountedCount());
@@ -130,7 +130,7 @@ class ComponentTest {
     @Test void virtualGridResizes() {
         var data = java.util.stream.IntStream.range(0,1000).boxed().toList();
         try (var t = new UiTester(() -> {
-            list = Ui.gridView(() -> data, v -> v, v -> Ui.text("#"+v)).cellSize(40,25);
+            list = Ui.gridView(() -> data, v -> v, v -> Ui.text("#"+v)).cellSize(40,25).overscan(1);
             list.style(S.width(Length.FILL), S.height(Length.FILL));
         },120,100)) {
             assertEquals(3,list.columnCount());

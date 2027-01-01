@@ -67,3 +67,13 @@ Ui.column().children(() -> {
 ## 尊重玩家设置
 
 可以在构建界面时调用 `Ui.motionPreference(MotionPreference.REDUCED)` 或 `DISABLED`，正常模式是 `FULL`。用按钮文字、图标或状态提示同时表达结果，确保关闭动画仍能看懂变化。
+
+## 颜色动画
+
+用 `Ui.newAnimatedColor(argb, animation)` 创建颜色动画，或用 `Ui.animateColorTo(source, animation)` 跟随目标色。默认按预乘透明度插值，`animate(argb, animation, true)` 切换到 Oklab。可用 `get()` 订阅读数，`peek()` 不订阅。`target()` 返回目标，`settled()` 判断是否到达。`stop()` 停在当前颜色，`jump(argb)` 立即设置。
+
+## 关键帧播放与弹簧采样
+
+`Ui.keyframes(frames, 1, true, 200_000_000L, false)` 延迟 200 毫秒后播放，随后反向再播一次。也可传入 `new Keyframes.Options(1, true, 200_000_000L, 50_000_000L, false)`，第四项让两次播放间停留 50 毫秒。至少提供两帧，首帧从零开始，其后时间严格递增。`AnimatedFloat.play(frames, options)` 从当前显示值接续，重复时使用原来的首帧值。重复数为额外播放次数，0 表示只播放一次，-1 表示无限。最后一项标记不移动画面的动画，开启后在减少动态效果时仍可播放。完全禁用动画时直接取终值。
+
+`SpringOptions.bouncy().progress(Duration.ofMillis(150))` 返回从 0 到 1 的弹簧进度，可能超过 1。`settleTime()` 按毫秒求位移和速度都进入精度范围的时间，最多一分钟。

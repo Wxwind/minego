@@ -19,7 +19,7 @@ import top.wxwind.minego.layout.Rect;
 @EventBusSubscriber(modid = MineGo.MOD_ID, value = Dist.CLIENT)
 public final class SvgTextures {
     private static final int LIMIT = 128, MAX_RESOLUTION = 256;
-    private record Key(Object source, int resolution) {}
+    private record Key(Object source, int width,int height,boolean mask,boolean gray) {}
     private static final Map<ResourceLocation, Svg> documents = new LinkedHashMap<>(16, .75f, true);
     private static final Map<Key, ResourceLocation> textures = new LinkedHashMap<>(16, .75f, true);
     private SvgTextures() {}
@@ -37,19 +37,26 @@ public final class SvgTextures {
         }
     }
 
-    static void paint(Svg svg, PaintContext context, Rect square, int tint) {
+    static void paint(Svg svg, PaintContext context, Rect square, int tint,boolean mask,boolean gray) {
         if (square.width() <= 0 || square.height() <= 0 || context.opacity() <= 0 || (tint >>> 24) == 0) return;
         Minecraft mc = Minecraft.getInstance();
         int resolution = Math.clamp((int)Math.ceil(square.width() * mc.getWindow().getGuiScale()), 1, MAX_RESOLUTION);
-        Key key = new Key(svg.cacheKey(), resolution);
+        int height=Math.clamp((int)Math.ceil(square.height()*mc.getWindow().getGuiScale()),1,MAX_RESOLUTION);
+        Key key = new Key(svg.cacheKey(),resolution,height,mask,gray);
         ResourceLocation id = textures.get(key);
         if (id == null) {
-            var image = svg.rasterize(resolution, resolution);
-            NativeImage pixels = new NativeImage(resolution, resolution, false);
+            var image = svg.rasterize(resolution, height);
+            NativeImage pixels = new NativeImage(resolution, height, false);
             DynamicTexture texture;
             try {
-                for (int y = 0; y < resolution; y++) for (int x = 0; x < resolution; x++)
-                    pixels.setPixelRGBA(x, y, (image.getRGB(x, y) & 0xff000000) | 0x00ffffff);
+                for (int y = 0; y < height; y++) for (int x = 0; x < resolution; x++)
+                {
+                    int argb=image.getRGB(x,y);
+                    int r=argb>>16&255,g=argb>>8&255,b=argb&255;
+                    if (mask) r=g=b=255;
+                    else if (gray) r=g=b=(299*r+587*g+114*b+500)/1000;
+                    pixels.setPixelRGBA(x,y,(argb & 0xff000000) | b<<16 | g<<8 | r);
+                }
                 texture = new DynamicTexture(pixels);
             } catch (RuntimeException | Error ex) {
                 pixels.close();
@@ -66,7 +73,7 @@ public final class SvgTextures {
                 mc.getTextureManager().release(textures.remove(oldest));
             }
         }
-        context.tintedImage(id, square, resolution, resolution, tint);
+        context.tintedImage(id, square, resolution, height, tint);
     }
 
     @SubscribeEvent

@@ -10,6 +10,7 @@ import top.wxwind.minego.reactive.Binding;
 import top.wxwind.minego.style.*;
 
 public final class ColorPicker extends Container {
+    private Node firstChannel;
     public ColorPicker(Signal<Integer> color) {
         super(Flow.COLUMN);
         children(() -> {
@@ -26,10 +27,11 @@ public final class ColorPicker extends Container {
         new Binding<>(owner(), () -> (color.get() >>> shift) & 255, v -> value.set(v.doubleValue()));
         Ui.row().style(S.gap(4)).children(() -> {
             Ui.text(name).style(S.width(9));
-            Ui.stepSlider(value,0,255,1).label(Component.literal(name)).onChange(() -> {
+            Node slider = Ui.stepSlider(value,0,255,1).label(Component.literal(name)).onChange(() -> {
                 color.update(c -> (c & ~(255 << shift)) | (value.peek().intValue() << shift));
                 setChanged();
             });
+            if (firstChannel==null) firstChannel=slider;
             Ui.text(() -> Component.literal(Integer.toString(value.get().intValue())));
         });
     }
@@ -37,7 +39,11 @@ public final class ColorPicker extends Container {
         Signal<Boolean> open = new Signal<>(false);
         Node anchor = Ui.button(() -> Component.literal(hex(color.get())))
                 .style(() -> S.of(S.border(3,color.get()))).onClick(() -> open.set(true));
-        Ui.popover(anchor,open,() -> Ui.colorPicker(color).onChange(anchor::setChanged));
+        Ui.popover(anchor,open,() -> {
+            ColorPicker picker=Ui.colorPicker(color);
+            picker.onChange(anchor::setChanged);
+            picker.firstChannel.autoFocus();
+        });
         return anchor;
     }
 }
